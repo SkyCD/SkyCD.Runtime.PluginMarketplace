@@ -7,7 +7,7 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <PackageId>SkyCD.Runtime.PluginMarketplace</PackageId>
-        <Version>0.1.0-alpha.1</Version>
+        <Version>0.1.0-alpha.2</Version>
         <Authors>SkyCD contributors</Authors>
         <Description>Plugin marketplace, installation and runtime library for any .NET application.</Description>
         <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
