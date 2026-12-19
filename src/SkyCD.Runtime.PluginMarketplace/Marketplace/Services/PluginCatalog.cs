@@ -8,9 +8,9 @@ using SkyCD.Runtime.PluginMarketplace.Marketplace.Transport;
 namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
 
 /// <summary>
-/// Read-only access to the plugin catalog for downstream issues (#803 install, #804 browse). The service is
-/// independent of any UI framework: it resolves the awesome-skycd catalog over HTTPS, reads each publisher
-/// manifest and selects the highest eligible package version per source.
+/// Read-only access to the plugin catalog. The service is independent of any UI framework: it resolves the
+/// configured catalog over HTTPS, reads each publisher manifest and selects the highest eligible package
+/// version per source.
 /// </summary>
 /// <remarks>
 /// <para>
