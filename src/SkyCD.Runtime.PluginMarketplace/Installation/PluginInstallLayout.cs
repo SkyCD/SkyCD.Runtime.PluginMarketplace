@@ -10,7 +10,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 /// Plugin root layout (assembly discovery skips Marketplace working folders):
 /// <code>
 /// &lt;plugin root&gt;/&lt;plugin id&gt;/                    install folder of one catalog plugin
-/// &lt;plugin root&gt;/&lt;plugin id&gt;/.skycd-install.json    receipt; marks the folder as catalog-owned
+/// &lt;plugin root&gt;/&lt;plugin id&gt;/.plugin-install.json    receipt; marks the folder as catalog-owned
 /// &lt;plugin root&gt;/&lt;plugin id&gt;/&lt;assembly&gt;.dll          entry assembly and bundled private dependencies
 /// </code>
 /// Staging layout (never below the plugin root):
@@ -22,7 +22,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 /// </remarks>
 public sealed class PluginInstallLayout(string pluginRoot, string stagingRoot)
 {
-    public const string ReceiptFileName = ".skycd-install.json";
+    public const string ReceiptFileName = ".plugin-install.json";
 
     public const string PendingFileName = "pending.json";
 
