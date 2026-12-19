@@ -12,7 +12,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Factories;
 /// looks for; the icon is never derived from the assembly name or from the capabilities the plugin happens
 /// to implement.
 /// </summary>
-internal static class PluginIconResolver
+public static class PluginIconResolver
 {
     /// <summary>Upper bound for icon payloads read from untrusted plugin assemblies.</summary>
     internal const int MaxIconBytes = 256 * 1024;
@@ -33,7 +33,7 @@ internal static class PluginIconResolver
     /// <summary>
     /// Returns every valid square PNG frame from the embedded ICO, or an empty list for invalid icons.
     /// </summary>
-    internal static IReadOnlyList<PluginIconFrame> ReadFrames(Assembly assembly, string resourceName)
+    public static IReadOnlyList<PluginIconFrame> ReadFrames(Assembly assembly, string resourceName)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);

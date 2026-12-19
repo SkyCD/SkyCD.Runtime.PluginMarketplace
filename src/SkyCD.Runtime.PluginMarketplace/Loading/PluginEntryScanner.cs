@@ -59,7 +59,7 @@ public static class PluginEntryScanner
             foreach (var path in folderPaths)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (DeclaresCapabilities(metadataContext, path, options.ContractInterfaceFullNames, out var moduleVersionId))
+                if (DeclaresCapabilities(metadataContext, path, options, out var moduleVersionId))
                 {
                     entryModules.Add(path, moduleVersionId);
                 }
@@ -160,8 +160,8 @@ public static class PluginEntryScanner
     }
 
     private static bool DeclaresCapabilities(
-        MetadataLoadContext metadataContext, string assemblyPath,
-        IReadOnlyCollection<string> contractInterfaceFullNames, out Guid moduleVersionId)
+        MetadataLoadContext metadataContext, string assemblyPath, PluginRuntimeOptions options,
+        out Guid moduleVersionId)
     {
         moduleVersionId = default;
         System.Reflection.Assembly metadataAssembly;
@@ -189,11 +189,12 @@ public static class PluginEntryScanner
         {
             // A single unresolved constructor or interface must not abort the directory scan.
             // MetadataLoadContext throws when a referenced type is missing; that file is not an entry.
-            return types.Any(type =>
-                !type.IsAbstract &&
-                type.GetInterfaces().Any(face => contractInterfaceFullNames.Any(name =>
-                    string.Equals(face.FullName, name, StringComparison.Ordinal))) &&
-                type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0));
+            return types.Any(type => options.EntryTypePredicate is { } predicate
+                ? predicate(type)
+                : !type.IsAbstract &&
+                  type.GetInterfaces().Any(face => options.ContractInterfaceFullNames.Any(name =>
+                      string.Equals(face.FullName, name, StringComparison.Ordinal))) &&
+                  type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0));
         }
         catch (Exception)
         {

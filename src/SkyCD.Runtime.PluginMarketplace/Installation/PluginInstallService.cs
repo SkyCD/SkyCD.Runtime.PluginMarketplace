@@ -30,7 +30,8 @@ public sealed class PluginInstallService(
     TimeSpan? downloadTimeout = null,
     long maxPackageBytes = PluginInstallService.DefaultMaxPackageBytes,
     PluginRuntimeOptions? runtimeOptions = null,
-    IPluginInstallMetadataStore? metadataStore = null)
+    IPluginInstallMetadataStore? metadataStore = null,
+    IPluginInstallLifecycle? lifecycle = null)
     : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
 {
     // Multi-platform packages can contain several native runtimes. Keep a bounded download while
@@ -40,6 +41,7 @@ public sealed class PluginInstallService(
     public static readonly TimeSpan DefaultDownloadTimeout = TimeSpan.FromMinutes(5);
 
     private readonly PluginInstallStore store = new(layout, metadataStore);
+    private readonly IPluginInstallLifecycle? lifecycle = lifecycle;
     private readonly PluginRuntimeOptions runtimeOptions = runtimeOptions ?? new PluginRuntimeOptions();
     private readonly PluginPackageStager stager = new(httpHandler, hostVersion,
         downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, runtimeOptions ?? new PluginRuntimeOptions());
@@ -121,7 +123,7 @@ public sealed class PluginInstallService(
                     {
                         PluginInstallStore.TryDeleteDirectory(operationDirectory);
                         return activateFresh && existingForIdentity.PreviousVersion is null
-                            ? await ApplyPendingForPluginAsync(pluginId).ConfigureAwait(false)
+                            ? await ApplyPendingForPluginAsync(pluginId, cancellationToken).ConfigureAwait(false)
                             : IdempotentResult(existingForIdentity);
                     }
 
@@ -161,7 +163,7 @@ public sealed class PluginInstallService(
 
                 if (activateFresh && !target.HasOwnedReceipt)
                 {
-                    return await ApplyPendingForPluginAsync(pluginId).ConfigureAwait(false);
+                    return await ApplyPendingForPluginAsync(pluginId, cancellationToken).ConfigureAwait(false);
                 }
 
                 logger.LogInformation(
@@ -217,7 +219,7 @@ public sealed class PluginInstallService(
                 cancellationToken.ThrowIfCancellationRequested();
                 using var operationGuard = await operationLock.LockAsync(pluginId, cancellationToken)
                     .ConfigureAwait(false);
-                results.Add(await ApplyPendingForPluginAsync(pluginId).ConfigureAwait(false));
+                results.Add(await ApplyPendingForPluginAsync(pluginId, cancellationToken).ConfigureAwait(false));
             }
 
             PruneBackups();
@@ -296,7 +298,7 @@ public sealed class PluginInstallService(
 
         if (store.TryReadPending(pluginId) is { IsUninstall: true } pendingUninstall)
         {
-            return ApplyPendingUninstall(pendingUninstall, installFolder);
+            return await ApplyPendingUninstallAsync(pendingUninstall, installFolder).ConfigureAwait(false);
         }
 
         var receipt = Directory.Exists(installFolder) ? store.TryReadReceipt(pluginId, installFolder) : null;
@@ -318,7 +320,7 @@ public sealed class PluginInstallService(
                 return PluginInstallResult.Success(receipt.ToState(pending));
             }
 
-            return ApplyPendingUninstall(pending, installFolder);
+            return await ApplyPendingUninstallAsync(pending, installFolder).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is PluginInstallException or IOException
                                           or UnauthorizedAccessException)
@@ -327,6 +329,114 @@ public sealed class PluginInstallService(
                           new PluginInstallDestinationException(pluginId,
                               "the uninstall operation could not be recorded", exception);
             return Failure(failure.Reason, failure.Message, pluginId);
+        }
+    }
+
+    /// <summary>
+    /// Deletes a plugin folder that no catalog receipt owns, after the same containment checks as a catalog
+    /// uninstall. The folder must be a direct child of the plugin root; a folder with any receipt is refused
+    /// because its ownership cannot be verified.
+    /// </summary>
+    public async Task<PluginInstallResult> UninstallExternalFolderAsync(string pluginId, string folder,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PluginInstallLayout.IsValidPluginId(pluginId))
+        {
+            return Failure(PluginInstallFailureReason.InvalidPluginId,
+                "The plugin id is not a safe folder name.", pluginId ?? string.Empty);
+        }
+
+        using var operationGuard = await operationLock.LockAsync(pluginId, cancellationToken)
+            .ConfigureAwait(false);
+
+        string fullFolder;
+        try
+        {
+            fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException
+                                              or PathTooLongException)
+        {
+            return Failure(PluginInstallFailureReason.UnsafeInstallPath,
+                "The plugin folder path is not valid.", pluginId);
+        }
+
+        if (!layout.IsDirectChildOfPluginRoot(fullFolder))
+        {
+            logger.LogWarning(
+                "Refused to remove external plugin folder '{Folder}' for plugin {PluginId}: it is not a folder directly below the plugin root.",
+                fullFolder, pluginId);
+            return Failure(PluginInstallFailureReason.UnsafeInstallPath,
+                "The plugin folder is outside the plugin root.", pluginId);
+        }
+
+        if (!Directory.Exists(fullFolder))
+        {
+            return PluginInstallResult.Success(PluginInstallState.NotInstalled(pluginId));
+        }
+
+        if (store.HasReceiptAtFolder(pluginId, fullFolder))
+        {
+            return Failure(PluginInstallFailureReason.NotCatalogOwned,
+                "The plugin folder carries a catalog receipt, so it is never deleted as an external install.",
+                pluginId);
+        }
+
+        if (!store.CanDeleteUninstallFolder(fullFolder))
+        {
+            return Failure(PluginInstallFailureReason.DestinationUnavailable,
+                "The plugin files are in use or read-only, so nothing was deleted.", pluginId);
+        }
+
+        string uninstallFolder;
+        try
+        {
+            uninstallFolder = store.MoveToUninstallFolder(pluginId, fullFolder);
+        }
+        catch (PluginInstallException exception)
+        {
+            return Failure(exception.Reason, exception.Message, pluginId);
+        }
+
+        if (!store.TryDeleteUninstallFolder(uninstallFolder))
+        {
+            TryRestoreUninstallFolder(uninstallFolder, fullFolder, pluginId);
+            return Failure(PluginInstallFailureReason.DestinationUnavailable,
+                "The plugin files could not be deleted, so nothing was removed.", pluginId);
+        }
+
+        logger.LogInformation("Removed externally installed plugin folder {Folder} for plugin {PluginId}.",
+            fullFolder, pluginId);
+        await ReleaseRuntimesAsync(pluginId).ConfigureAwait(false);
+        return PluginInstallResult.Success(PluginInstallState.NotInstalled(pluginId));
+    }
+
+    private async Task<PluginInstallResult> ApplyPendingUninstallAsync(PluginInstallOperation pending,
+        string installFolder)
+    {
+        var result = ApplyPendingUninstall(pending, installFolder);
+        if (result.IsSuccess && result.State.Status == PluginInstallOperationStatus.NotInstalled)
+        {
+            await ReleaseRuntimesAsync(pending.PluginId).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private async Task ReleaseRuntimesAsync(string pluginId)
+    {
+        if (lifecycle is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await lifecycle.ReleaseAsync(pluginId, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Could not remove unused runtimes after uninstalling {PluginId}", pluginId);
         }
     }
 
@@ -546,7 +656,8 @@ public sealed class PluginInstallService(
             : PluginInstallState.NotInstalled(pluginId);
     }
 
-    private async Task<PluginInstallResult> ApplyPendingForPluginAsync(string pluginId)
+    private async Task<PluginInstallResult> ApplyPendingForPluginAsync(string pluginId,
+        CancellationToken cancellationToken)
     {
         var pending = store.TryReadPending(pluginId);
         if (pending is null)
@@ -564,7 +675,7 @@ public sealed class PluginInstallService(
 
         if (pending.IsUninstall)
         {
-            return ApplyPendingUninstall(pending, installFolder);
+            return await ApplyPendingUninstallAsync(pending, installFolder).ConfigureAwait(false);
         }
 
         try
@@ -589,45 +700,65 @@ public sealed class PluginInstallService(
             EnsureTargetAvailable(pending, installFolder, hasOwnedInstall);
             var previousReceipt = hasOwnedInstall ? store.ReadReceipt(pending.PluginId, installFolder) : null;
 
-            string? backupFolder = null;
-            var replacementStarted = false;
+            if (lifecycle is null)
+            {
+                return Activate();
+            }
+
             try
             {
-                if (hasOwnedInstall)
-                {
-                    backupFolder = store.MoveToBackup(pending.PluginId, installFolder);
-                }
-
-                replacementStarted = true;
-                store.InstallFromStaging(pending.PluginId, preparedPath, installFolder);
-                return CompleteActivation(pending, identity, installFolder, backupFolder);
+                return await lifecycle.ActivateAsync(pluginId, preparedPath, identity.EntryAssemblyPath, Activate,
+                    cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is PluginInstallException or IOException
-                                                  or UnauthorizedAccessException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                var failure = exception as PluginInstallException ??
-                              new PluginInstallDestinationException(pending.PluginId,
-                                  "the new plugin content could not be written", exception);
-                if (replacementStarted)
-                {
-                    RestorePrevious(pending.PluginId, installFolder, backupFolder, previousReceipt);
-                }
-
+                store.DeletePending(pluginId);
                 store.TryDeleteStaging(pending.StagedPath);
-                store.WritePending(pending with
+                throw;
+            }
+
+            PluginInstallResult Activate()
+            {
+                string? backupFolder = null;
+                var replacementStarted = false;
+                try
                 {
-                    Status = replacementStarted
-                        ? PluginInstallOperationStatus.RolledBack
-                        : PluginInstallOperationStatus.Failed,
-                    StagedPath = null,
-                    FailureReason = failure.Reason,
-                    Error = failure.Message
-                });
-                logger.LogError(
-                    "Activation of plugin {PluginId} version {Version} failed with {Reason}; the previous version {PreviousVersion} was {Outcome}.",
-                    pending.PluginId, pending.Version, failure.Reason, pending.PreviousVersion ?? "none",
-                    replacementStarted ? "restored" : "left untouched");
-                return Failure(failure.Reason, failure.Message, pending.PluginId);
+                    if (hasOwnedInstall)
+                    {
+                        backupFolder = store.MoveToBackup(pending.PluginId, installFolder);
+                    }
+
+                    replacementStarted = true;
+                    store.InstallFromStaging(pending.PluginId, preparedPath, installFolder);
+                    return CompleteActivation(pending, identity, installFolder, backupFolder);
+                }
+                catch (Exception exception) when (exception is PluginInstallException or IOException
+                                                      or UnauthorizedAccessException)
+                {
+                    var failure = exception as PluginInstallException ??
+                                  new PluginInstallDestinationException(pending.PluginId,
+                                      "the new plugin content could not be written", exception);
+                    if (replacementStarted)
+                    {
+                        RestorePrevious(pending.PluginId, installFolder, backupFolder, previousReceipt);
+                    }
+
+                    store.TryDeleteStaging(pending.StagedPath);
+                    store.WritePending(pending with
+                    {
+                        Status = replacementStarted
+                            ? PluginInstallOperationStatus.RolledBack
+                            : PluginInstallOperationStatus.Failed,
+                        StagedPath = null,
+                        FailureReason = failure.Reason,
+                        Error = failure.Message
+                    });
+                    logger.LogError(
+                        "Activation of plugin {PluginId} version {Version} failed with {Reason}; the previous version {PreviousVersion} was {Outcome}.",
+                        pending.PluginId, pending.Version, failure.Reason, pending.PreviousVersion ?? "none",
+                        replacementStarted ? "restored" : "left untouched");
+                    return Failure(failure.Reason, failure.Message, pending.PluginId);
+                }
             }
         }
         catch (PluginInstallException exception)

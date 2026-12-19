@@ -15,6 +15,12 @@ public interface IPluginInstallMetadataStore
     /// <param name="installFolder">Install folder for folder-backed stores; external stores may ignore it.</param>
     bool HasReceipt(string pluginId, string installFolder);
 
+    /// <summary>
+    /// True when any receipt is stored for the folder. Used before removing an external folder, whose name
+    /// may not match a catalog plugin id. External stores return false when they cannot map folders.
+    /// </summary>
+    bool HasReceiptAtFolder(string installFolder) => false;
+
     /// <summary>Reads the receipt, or <see langword="null"/> when it is missing or unreadable.</summary>
     PluginInstallReceipt? TryReadReceipt(string pluginId, string installFolder);
 
