@@ -31,7 +31,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
 public sealed class PluginCatalog : IDisposable
 {
     private readonly PluginCatalogResolver resolver;
-    private readonly PluginRepositorySourceStore repositorySources;
+    private readonly IPluginRepositorySourceStore repositorySources;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     private readonly TimeProvider clock;
     private readonly object stateGate = new();
@@ -52,7 +52,7 @@ public sealed class PluginCatalog : IDisposable
     }
 
     /// <summary>Creates a catalog that also reads the user's repository manifests from <paramref name="repositorySources"/>.</summary>
-    public PluginCatalog(PluginCatalogOptions options, PluginRepositorySourceStore repositorySources)
+    public PluginCatalog(PluginCatalogOptions options, IPluginRepositorySourceStore repositorySources)
         : this(options, new InMemoryPluginCatalogCache(),
             HttpsPluginSourceFetcher.CreateDefault(options ?? throw new ArgumentNullException(nameof(options))),
             null, repositorySources)
@@ -61,7 +61,7 @@ public sealed class PluginCatalog : IDisposable
 
     /// <summary>Creates a catalog with explicit boundaries; <paramref name="fetcher"/> is disposed with the service.</summary>
     public PluginCatalog(PluginCatalogOptions options, IPluginCatalogCache cache, IPluginSourceFetcher fetcher,
-        TimeProvider? clock = null, PluginRepositorySourceStore? repositorySources = null)
+        TimeProvider? clock = null, IPluginRepositorySourceStore? repositorySources = null)
     {
         Options = options ?? throw new ArgumentNullException(nameof(options));
         ArgumentNullException.ThrowIfNull(cache);

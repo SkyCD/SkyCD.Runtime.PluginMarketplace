@@ -14,11 +14,11 @@ internal sealed class PluginCatalogResolver
 {
     private readonly PluginCatalogOptions options;
     private readonly IPluginCatalogCache cache;
-    private readonly PluginRepositorySourceStore repositorySources;
+    private readonly IPluginRepositorySourceStore repositorySources;
     private readonly TimeProvider clock;
 
     public PluginCatalogResolver(PluginCatalogOptions options, IPluginCatalogCache cache, IPluginSourceFetcher fetcher,
-        TimeProvider clock, PluginRepositorySourceStore? repositorySources = null)
+        TimeProvider clock, IPluginRepositorySourceStore? repositorySources = null)
     {
         this.options = options;
         this.cache = cache;

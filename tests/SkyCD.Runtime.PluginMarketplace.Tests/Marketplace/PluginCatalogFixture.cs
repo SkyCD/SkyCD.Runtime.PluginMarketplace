@@ -45,7 +45,7 @@ internal static class PluginCatalogFixture
 
     public static PluginCatalog Create(FakePluginFeed feed,
         Func<PluginCatalogOptions, PluginCatalogOptions>? configure = null, IPluginCatalogCache? cache = null,
-        PluginRepositorySourceStore? repositorySources = null)
+        IPluginRepositorySourceStore? repositorySources = null)
     {
         var options = Options(configure);
         var fetcher = new HttpsPluginSourceFetcher(feed, options.RequestTimeout);

@@ -10,10 +10,9 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 /// <summary>
 /// File-system access for receipts, pending operation markers, plugin folders and staging directories.
 /// </summary>
-internal sealed class PluginInstallStore(PluginInstallLayout layout)
+internal sealed class PluginInstallStore(
+    PluginInstallLayout layout, IPluginInstallMetadataStore? metadataStore = null)
 {
-    private const int MaxReceiptScanDepth = 8;
-
     private const int MaxInstallBackups = 2;
 
     private const string BackupFolderPrefix = ".backup-";
@@ -22,106 +21,37 @@ internal sealed class PluginInstallStore(PluginInstallLayout layout)
 
     private const string UninstallFolderPrefix = ".uninstall-";
 
+    private readonly IPluginInstallMetadataStore metadata =
+        metadataStore ?? new FilePluginInstallMetadataStore(layout);
+
     public PluginInstallLayout Layout { get; } = layout;
 
     public string GetInstallFolder(string pluginId) => Layout.ResolveInstallFolder(pluginId);
 
-    public bool HasReceipt(string installFolder) =>
-        File.Exists(Path.Combine(installFolder, PluginInstallLayout.ReceiptFileName));
+    public bool HasReceipt(string pluginId, string installFolder) =>
+        metadata.HasReceipt(pluginId, installFolder);
 
-    public PluginInstallReceipt? TryReadReceipt(string installFolder) =>
-        PluginInstallJson.TryRead<PluginInstallReceipt>(Path.Combine(installFolder, PluginInstallLayout.ReceiptFileName));
+    public PluginInstallReceipt? TryReadReceipt(string pluginId, string installFolder) =>
+        metadata.TryReadReceipt(pluginId, installFolder);
 
     public PluginInstallReceipt ReadReceipt(string pluginId, string installFolder) =>
-        PluginInstallJson.ReadReceipt(pluginId,
-            Path.Combine(installFolder, PluginInstallLayout.ReceiptFileName));
+        metadata.ReadReceipt(pluginId, installFolder);
 
-    public void WriteReceipt(string installFolder, PluginInstallReceipt receipt) =>
-        PluginInstallJson.Write(Path.Combine(installFolder, PluginInstallLayout.ReceiptFileName), receipt);
+    public void WriteReceipt(string pluginId, string installFolder, PluginInstallReceipt receipt) =>
+        metadata.WriteReceipt(pluginId, installFolder, receipt);
 
-    public PluginInstallOperation? TryReadPending(string pluginId) =>
-        PluginInstallJson.TryRead<PluginInstallOperation>(Layout.ResolvePendingPath(pluginId));
+    public void DeleteReceipt(string pluginId, string installFolder) =>
+        metadata.DeleteReceipt(pluginId, installFolder);
 
-    public void WritePending(PluginInstallOperation operation)
-    {
-        ArgumentNullException.ThrowIfNull(operation);
-        if (!PluginInstallLayout.IsValidPluginId(operation.PluginId))
-        {
-            throw new PluginInstallDestinationException(operation.PluginId,
-                "the plugin id is not a safe folder name");
-        }
+    public IReadOnlyDictionary<string, PluginInstallReceipt> ReadReceipts() => metadata.ReadReceipts();
 
-        var path = Layout.ResolvePendingPath(operation.PluginId);
-        if (!Layout.IsWithinStaging(path) ||
-            !string.Equals(Path.GetDirectoryName(path), Path.Combine(Layout.StagingRoot, "pending"),
-                StringComparison.OrdinalIgnoreCase))
-        {
-            throw new PluginInstallDestinationException(operation.PluginId,
-                "the pending marker would be written outside the staging area");
-        }
+    public PluginInstallOperation? TryReadPending(string pluginId) => metadata.TryReadPending(pluginId);
 
-        PluginInstallJson.Write(path, operation);
-    }
+    public void WritePending(PluginInstallOperation operation) => metadata.WritePending(operation);
 
-    public void DeletePending(string pluginId)
-    {
-        var path = Layout.ResolvePendingPath(pluginId);
-        if (File.Exists(path))
-        {
-            File.Delete(path);
-        }
-    }
+    public void DeletePending(string pluginId) => metadata.DeletePending(pluginId);
 
-    /// <summary>All pending operation markers, ordered by plugin id for deterministic startup application.</summary>
-    public IReadOnlyList<string> ListPendingPluginIds()
-    {
-        var directory = Path.Combine(Layout.StagingRoot, "pending");
-        if (!Directory.Exists(directory))
-        {
-            return [];
-        }
-
-        return Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
-            .Select(static path => Path.GetFileNameWithoutExtension(path))
-            .OrderBy(static pluginId => pluginId, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Reads receipts from active catalog install folders, keyed by plugin id.
-    /// </summary>
-    public IReadOnlyDictionary<string, (string InstallFolder, PluginInstallReceipt Receipt)> ReadOwnedReceipts()
-    {
-        var receipts = new Dictionary<string, (string, PluginInstallReceipt)>(StringComparer.OrdinalIgnoreCase);
-        if (!Directory.Exists(Layout.PluginRoot))
-        {
-            return receipts;
-        }
-
-        foreach (var receiptPath in EnumerateReceiptPaths(Layout.PluginRoot, 0))
-        {
-            var installFolder = Path.GetDirectoryName(receiptPath)!;
-            var pluginId = Path.GetFileName(installFolder);
-            if (!PluginInstallLayout.IsValidPluginId(pluginId) ||
-                !Layout.IsStrictlyWithinPluginRoot(installFolder) ||
-                !string.Equals(Path.GetDirectoryName(installFolder), Layout.PluginRoot,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                // Backup and other temporary folders cannot be active install folders.
-                continue;
-            }
-
-            var receipt = PluginInstallJson.TryRead<PluginInstallReceipt>(receiptPath);
-            if (receipt is null)
-            {
-                continue;
-            }
-
-            receipts[pluginId] = (installFolder, receipt);
-        }
-
-        return receipts;
-    }
+    public IReadOnlyList<string> ListPendingPluginIds() => metadata.ListPendingPluginIds();
 
     /// <summary>Lists the immediate child folder names of the plugin root (install folders and stale backups).</summary>
     public IReadOnlyList<string> ListPluginFolderNames()
@@ -434,6 +364,21 @@ internal sealed class PluginInstallStore(PluginInstallLayout layout)
         }
     }
 
+    /// <summary>Returns the newest side backup of the plugin, or <c>null</c> when none exists.</summary>
+    public string? FindLatestBackup(string pluginId)
+    {
+        if (!Directory.Exists(Layout.PluginRoot))
+        {
+            return null;
+        }
+
+        var prefix = $"{BackupFolderPrefix}{pluginId}-";
+        return Directory.EnumerateDirectories(Layout.PluginRoot, "*", SearchOption.TopDirectoryOnly)
+            .Where(path => IsNonceFolderOf(path, prefix))
+            .OrderByDescending(static path => Directory.GetLastWriteTimeUtc(path))
+            .FirstOrDefault();
+    }
+
     /// <summary>Keeps the newest <see cref="MaxInstallBackups"/> backups of the plugin and removes older ones.</summary>
     public void PruneBackups(string pluginId, string? currentBackup)
     {
@@ -526,39 +471,5 @@ internal sealed class PluginInstallStore(PluginInstallLayout layout)
 
         var identity = operation.EntryAssemblyName ?? operation.PluginId;
         return [identity];
-    }
-
-    private static IEnumerable<string> EnumerateReceiptPaths(string directory, int depth)
-    {
-        if (depth > MaxReceiptScanDepth)
-        {
-            yield break;
-        }
-
-        IEnumerable<string> entries;
-        try
-        {
-            entries = Directory.EnumerateFileSystemEntries(directory);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            yield break;
-        }
-
-        foreach (var entry in entries)
-        {
-            if (Directory.Exists(entry))
-            {
-                foreach (var nested in EnumerateReceiptPaths(entry, depth + 1))
-                {
-                    yield return nested;
-                }
-            }
-            else if (string.Equals(Path.GetFileName(entry), PluginInstallLayout.ReceiptFileName,
-                         StringComparison.OrdinalIgnoreCase))
-            {
-                yield return entry;
-            }
-        }
     }
 }

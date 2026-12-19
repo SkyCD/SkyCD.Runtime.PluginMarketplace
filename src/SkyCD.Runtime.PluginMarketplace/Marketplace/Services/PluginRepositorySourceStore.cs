@@ -11,7 +11,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
 /// credentials are kept, and a copy of a built-in catalog address is dropped: it is a catalog document, not a
 /// publisher manifest, and the built-in catalog is already read first.
 /// </summary>
-public sealed class PluginRepositorySourceStore(PluginCatalogOptions options)
+public sealed class PluginRepositorySourceStore(PluginCatalogOptions options) : IPluginRepositorySourceStore
 {
     private readonly PluginCatalogOptions options = options ?? throw new ArgumentNullException(nameof(options));
     private readonly object gate = new();
@@ -29,14 +29,21 @@ public sealed class PluginRepositorySourceStore(PluginCatalogOptions options)
         }
     }
 
-    /// <summary>Replaces the list; returns whether it actually changed.</summary>
-    public bool SetSources(IEnumerable<Uri>? uris)
+    /// <summary>Applies the accepted-source rules so a custom store keeps the same validated list.</summary>
+    public static IReadOnlyList<Uri> Normalize(PluginCatalogOptions options, IEnumerable<Uri>? uris)
     {
-        var next = (uris ?? [])
+        ArgumentNullException.ThrowIfNull(options);
+        return (uris ?? [])
             .Where(PluginCatalogSourceDocuments.IsHttps)
             .Where(uri => !options.IsBuiltInCatalogEndpoint(uri))
             .DistinctBy(static uri => uri.AbsoluteUri, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <summary>Replaces the list; returns whether it actually changed.</summary>
+    public bool SetSources(IEnumerable<Uri>? uris)
+    {
+        var next = Normalize(options, uris);
 
         lock (gate)
         {

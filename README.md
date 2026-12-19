@@ -74,6 +74,15 @@ await activation.ApplyAsync([new PluginCapabilitySet(pluginId, capabilities)]);
 
 The host implements `IPluginActivationAdapter` to map its own capability types onto start and stop calls.
 
+## Storage and list persistence
+
+Plugin payloads and staging content stay on disk under `PluginInstallLayout`; the lists around them can live in the host's own storage, such as a database:
+
+- **Installed packages**: pass an `IPluginInstallMetadataStore` as `metadataStore:` to `PluginInstallService`. The default `FilePluginInstallMetadataStore` writes `.plugin-install.json` receipts inside install folders and pending markers in staging. A custom store keeps receipts and pending operations in the host database and can ignore the supplied folder path.
+- **User repository sources**: pass an `IPluginRepositorySourceStore` to `PluginCatalog`. The default `PluginRepositorySourceStore` keeps the list in memory; a custom store persists it. Use `PluginRepositorySourceStore.Normalize(options, uris)` to apply the accepted HTTPS and built-in endpoint rules.
+- **Marketplace available packages**: `PluginCatalog` takes an `IPluginCatalogCache` for the resolved catalog and manifest snapshots; the default `InMemoryPluginCatalogCache` keeps them in memory.
+- **Enabled plugins**: activation state is owned by the host. Pass the enabled `PluginCapabilitySet` list to `PluginActivationService`; the library does not store it.
+
 ## Build
 
 ```sh
