@@ -31,6 +31,9 @@ internal sealed class PluginInstallStore(
     public bool HasReceipt(string pluginId, string installFolder) =>
         metadata.HasReceipt(pluginId, installFolder);
 
+    public bool HasReceiptAtFolder(string pluginId, string installFolder) =>
+        metadata.HasReceiptAtFolder(installFolder) || metadata.HasReceipt(pluginId, installFolder);
+
     public PluginInstallReceipt? TryReadReceipt(string pluginId, string installFolder) =>
         metadata.TryReadReceipt(pluginId, installFolder);
 

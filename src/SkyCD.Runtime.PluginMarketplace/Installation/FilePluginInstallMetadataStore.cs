@@ -15,6 +15,9 @@ internal sealed class FilePluginInstallMetadataStore(PluginInstallLayout layout)
     public bool HasReceipt(string pluginId, string installFolder) =>
         File.Exists(ReceiptPath(installFolder));
 
+    public bool HasReceiptAtFolder(string installFolder) =>
+        File.Exists(ReceiptPath(installFolder));
+
     public PluginInstallReceipt? TryReadReceipt(string pluginId, string installFolder) =>
         PluginInstallJson.TryRead<PluginInstallReceipt>(ReceiptPath(installFolder));
 
