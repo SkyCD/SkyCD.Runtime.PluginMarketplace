@@ -1,0 +1,6 @@
+<Solution>
+    <Project Path="src/SkyCD.Runtime.PluginMarketplace/SkyCD.Runtime.PluginMarketplace.csproj" />
+    <Project Path="tests/SkyCD.Runtime.PluginMarketplace.Tests/SkyCD.Runtime.PluginMarketplace.Tests.csproj" />
+    <Project Path="tests/Fixtures/Slice/SkyCD.Plugin.SlipSlice.csproj" />
+    <Project Path="tests/Fixtures/Slice/Foreign/SkyCD.Plugin.ForeignSlice.csproj" />
+</Solution>

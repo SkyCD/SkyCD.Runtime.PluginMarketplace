@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="coverlet.collector" Version="10.1.0" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
+        <PackageReference Include="xunit" Version="2.9.3" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\SkyCD.Runtime.PluginMarketplace\SkyCD.Runtime.PluginMarketplace.csproj" />
+        <Compile Include="..\Fixtures\FixtureAttributes.cs" Link="FixtureAttributes.cs" />
+        <ProjectReference Include="..\Fixtures\Slice\SkyCD.Plugin.SlipSlice.csproj" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\Fixtures\Slice\Foreign\SkyCD.Plugin.ForeignSlice.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+    <Target Name="CopySliceAssemblies" AfterTargets="Build">
+        <Copy SourceFiles="$(MSBuildThisFileDirectory)..\Fixtures\Slice\bin\$(Configuration)\net10.0\SkyCD.Plugin.SlipSlice.dll"
+              DestinationFiles="$(OutDir)Slice.dll"
+              SkipUnchangedFiles="true" />
+        <Copy SourceFiles="$(MSBuildThisFileDirectory)..\Fixtures\Slice\Foreign\bin\$(Configuration)\net10.0\SkyCD.Plugin.ForeignSlice.dll"
+              DestinationFiles="$(OutDir)ForeignSlice.dll"
+              SkipUnchangedFiles="true" />
+    </Target>
+</Project>

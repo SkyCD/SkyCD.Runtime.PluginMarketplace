@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <ItemGroup>
+        <None Include="../../README.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>disable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <PackageId>SkyCD.Runtime.PluginMarketplace</PackageId>
+        <Version>0.1.0-alpha.1</Version>
+        <Authors>SkyCD contributors</Authors>
+        <Description>Plugin marketplace, installation and runtime library for any .NET application.</Description>
+        <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Runtime.PluginMarketplace</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/SkyCD/SkyCD.Runtime.PluginMarketplace.git</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="AsyncKeyedLock" Version="8.1.3" />
+        <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+        <PackageReference Include="NuGet.Packaging" Version="8.0.0" />
+        <PackageReference Include="NuGet.Versioning" Version="8.0.0" />
+        <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.15" />
+        <!-- Override the transitive version affected by GHSA-2fmv-rv2c-59x7 and GHSA-846f-f764-76mx. -->
+        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
+    </ItemGroup>
+    <ItemGroup>
+        <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+            <_Parameter1>SkyCD.Runtime.PluginMarketplace.Tests</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
+</Project>
