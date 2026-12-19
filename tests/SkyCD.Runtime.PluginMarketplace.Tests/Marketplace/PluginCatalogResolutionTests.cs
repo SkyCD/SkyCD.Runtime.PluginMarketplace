@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Threading;
@@ -765,6 +766,31 @@ public sealed class PluginCatalogResolutionTests
     }
 
     [Fact]
+    public async Task CustomRepositorySourceStore_SuppliesAndReceivesTheRepositoryList()
+    {
+        var feed = new FakePluginFeed();
+        feed.Serve(PluginCatalogFixture.CatalogUrl, PluginCatalogFixture.Catalog(PluginCatalogFixture.SourceAUri));
+        feed.Serve(PluginCatalogFixture.SourceAUri, PluginCatalogFixture.Manifest(PluginCatalogFixture.FeedA,
+            PluginCatalogFixture.Package("SkyCD.Plugin.A", PluginCatalogFixture.Release("1.0.0"))));
+        feed.Serve(PluginCatalogFixture.SourceBUri, PluginCatalogFixture.Manifest(PluginCatalogFixture.FeedB,
+            PluginCatalogFixture.Package("SkyCD.Plugin.B", PluginCatalogFixture.Release("1.0.0"))));
+        var repositories = new CustomRepositorySourceStore(PluginCatalogFixture.Options(),
+            [new Uri(PluginCatalogFixture.SourceBUri)]);
+        using var catalog = PluginCatalogFixture.Create(feed, repositorySources: repositories);
+
+        var result = await catalog.GetCatalogAsync();
+
+        Assert.Equal(["SkyCD.Plugin.A", "SkyCD.Plugin.B"],
+            result.Snapshot.Packages.Select(package => package.PackageId).Order(StringComparer.Ordinal));
+
+        await catalog.UpdateRepositorySourcesAsync([new Uri(PluginCatalogFixture.SourceAUri + "?ignored=1")]);
+
+        Assert.Equal([PluginCatalogFixture.SourceAUri + "?ignored=1"],
+            repositories.Sources.Select(source => source.AbsoluteUri));
+        Assert.Equal(1, repositories.SaveCount);
+    }
+
+    [Fact]
     public void RepositoryStoreKeepsOnlyDistinctHttpsUrls()
     {
         var store = new PluginRepositorySourceStore(PluginCatalogFixture.Options());
@@ -779,5 +805,28 @@ public sealed class PluginCatalogResolutionTests
         Assert.Equal(["https://a.test/plugins.json"],
             store.Sources.Select(source => source.AbsoluteUri));
         Assert.False(store.SetSources([new Uri("https://a.test/plugins.json")]));
+    }
+
+    private sealed class CustomRepositorySourceStore(PluginCatalogOptions options, IEnumerable<Uri> initial)
+        : IPluginRepositorySourceStore
+    {
+        private IReadOnlyList<Uri> sources = PluginRepositorySourceStore.Normalize(options, initial);
+
+        public IReadOnlyList<Uri> Sources => sources;
+
+        public int SaveCount { get; private set; }
+
+        public bool SetSources(IEnumerable<Uri>? uris)
+        {
+            var next = PluginRepositorySourceStore.Normalize(options, uris);
+            if (sources.SequenceEqual(next))
+            {
+                return false;
+            }
+
+            sources = next;
+            SaveCount++;
+            return true;
+        }
     }
 }

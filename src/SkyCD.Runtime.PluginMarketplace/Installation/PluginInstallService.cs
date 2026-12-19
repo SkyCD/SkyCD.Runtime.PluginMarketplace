@@ -29,7 +29,8 @@ public sealed class PluginInstallService(
     TimeProvider? timeProvider = null,
     TimeSpan? downloadTimeout = null,
     long maxPackageBytes = PluginInstallService.DefaultMaxPackageBytes,
-    PluginRuntimeOptions? runtimeOptions = null)
+    PluginRuntimeOptions? runtimeOptions = null,
+    IPluginInstallMetadataStore? metadataStore = null)
     : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
 {
     // Multi-platform packages can contain several native runtimes. Keep a bounded download while
@@ -38,7 +39,7 @@ public sealed class PluginInstallService(
 
     public static readonly TimeSpan DefaultDownloadTimeout = TimeSpan.FromMinutes(5);
 
-    private readonly PluginInstallStore store = new(layout);
+    private readonly PluginInstallStore store = new(layout, metadataStore);
     private readonly PluginRuntimeOptions runtimeOptions = runtimeOptions ?? new PluginRuntimeOptions();
     private readonly PluginPackageStager stager = new(httpHandler, hostVersion,
         downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, runtimeOptions ?? new PluginRuntimeOptions());
@@ -298,7 +299,7 @@ public sealed class PluginInstallService(
             return ApplyPendingUninstall(pendingUninstall, installFolder);
         }
 
-        var receipt = Directory.Exists(installFolder) ? store.TryReadReceipt(installFolder) : null;
+        var receipt = Directory.Exists(installFolder) ? store.TryReadReceipt(pluginId, installFolder) : null;
         if (receipt is null ||
             receipt.SchemaVersion > PluginInstallReceipt.CurrentSchemaVersion ||
             !string.Equals(receipt.PluginId, pluginId, StringComparison.OrdinalIgnoreCase))
@@ -376,7 +377,7 @@ public sealed class PluginInstallService(
             return PluginInstallResult.Success(PluginInstallState.NotInstalled(pending.PluginId));
         }
 
-        var receipt = store.TryReadReceipt(targetFolder);
+        var receipt = store.TryReadReceipt(pending.PluginId, targetFolder);
         if (receipt is not null &&
             (!string.Equals(receipt.PluginId, pending.PluginId, StringComparison.OrdinalIgnoreCase) ||
              !string.Equals(receipt.PackageId, expectedReceipt.PackageId, StringComparison.OrdinalIgnoreCase) ||
@@ -386,7 +387,7 @@ public sealed class PluginInstallService(
                 "The plugin folder is no longer owned by this uninstall operation.", pending.PluginId);
         }
 
-        if (receipt is null && store.HasReceipt(targetFolder))
+        if (receipt is null && store.HasReceipt(pending.PluginId, targetFolder))
         {
             return Failure(PluginInstallFailureReason.NotCatalogOwned,
                 "The plugin install receipt is unreadable, so its ownership cannot be verified.", pending.PluginId);
@@ -398,7 +399,7 @@ public sealed class PluginInstallService(
             // marker contains the exact receipt read before that deletion, so restore ownership before retrying.
             try
             {
-                store.WriteReceipt(targetFolder, expectedReceipt);
+                store.WriteReceipt(pending.PluginId, targetFolder, expectedReceipt);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -415,7 +416,8 @@ public sealed class PluginInstallService(
                 TryRestoreUninstallFolder(targetFolder, installFolder, pending.PluginId);
             }
 
-            var state = store.TryReadReceipt(installFolder)?.ToState(pending) ?? PluginInstallState.From(pending);
+            var state = store.TryReadReceipt(pending.PluginId, installFolder)?.ToState(pending)
+                        ?? PluginInstallState.From(pending);
             return PluginInstallResult.Failure(PluginInstallFailureReason.DestinationUnavailable,
                 "The plugin files are still in use or read-only; the uninstall remains pending for retry.", state);
         }
@@ -430,7 +432,8 @@ public sealed class PluginInstallService(
             }
             catch (PluginInstallException exception)
             {
-                var state = store.TryReadReceipt(installFolder)?.ToState(pending) ?? PluginInstallState.From(pending);
+                var state = store.TryReadReceipt(pending.PluginId, installFolder)?.ToState(pending)
+                            ?? PluginInstallState.From(pending);
                 return PluginInstallResult.Failure(exception.Reason, exception.Message, state);
             }
         }
@@ -441,14 +444,15 @@ public sealed class PluginInstallService(
 
         if (!store.TryDeleteUninstallFolder(uninstallFolder))
         {
-            if (Directory.Exists(uninstallFolder) && !store.HasReceipt(uninstallFolder))
+            if (Directory.Exists(uninstallFolder) && !store.HasReceipt(pending.PluginId, uninstallFolder))
             {
-                store.WriteReceipt(uninstallFolder, expectedReceipt);
+                store.WriteReceipt(pending.PluginId, uninstallFolder, expectedReceipt);
             }
 
             TryRestoreUninstallFolder(uninstallFolder, installFolder, pending.PluginId);
 
-            var state = store.TryReadReceipt(installFolder)?.ToState(pending) ?? PluginInstallState.From(pending);
+            var state = store.TryReadReceipt(pending.PluginId, installFolder)?.ToState(pending)
+                        ?? PluginInstallState.From(pending);
             return PluginInstallResult.Failure(PluginInstallFailureReason.DestinationUnavailable,
                 "The plugin files could not yet be deleted; the uninstall remains pending for retry.", state);
         }
@@ -488,6 +492,7 @@ public sealed class PluginInstallService(
             }
 
             store.DeletePending(pluginId);
+            store.DeleteReceipt(pluginId, store.GetInstallFolder(pluginId));
             store.DeleteBackups(pluginId);
             store.DeleteUninstallFolders(pluginId);
         }
@@ -502,7 +507,7 @@ public sealed class PluginInstallService(
     public IReadOnlyDictionary<string, PluginInstallState> GetInstallStates()
     {
         var states = new Dictionary<string, PluginInstallState>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (pluginId, (_, receipt)) in store.ReadOwnedReceipts())
+        foreach (var (pluginId, receipt) in store.ReadReceipts())
         {
             states[pluginId] = receipt.ToState(store.TryReadPending(pluginId));
         }
@@ -528,7 +533,9 @@ public sealed class PluginInstallService(
 
         var pending = store.TryReadPending(pluginId);
         var installFolder = store.GetInstallFolder(pluginId);
-        var receipt = store.HasReceipt(installFolder) ? store.TryReadReceipt(installFolder) : null;
+        var receipt = store.HasReceipt(pluginId, installFolder)
+            ? store.TryReadReceipt(pluginId, installFolder)
+            : null;
         if (receipt is not null)
         {
             return receipt.ToState(pending);
@@ -578,8 +585,9 @@ public sealed class PluginInstallService(
             }
 
             var identity = ReadPendingEntryIdentity(pending, preparedPath);
-            var hasOwnedInstall = store.HasReceipt(installFolder);
+            var hasOwnedInstall = Directory.Exists(installFolder) && store.HasReceipt(pending.PluginId, installFolder);
             EnsureTargetAvailable(pending, installFolder, hasOwnedInstall);
+            var previousReceipt = hasOwnedInstall ? store.ReadReceipt(pending.PluginId, installFolder) : null;
 
             string? backupFolder = null;
             var replacementStarted = false;
@@ -602,7 +610,7 @@ public sealed class PluginInstallService(
                                   "the new plugin content could not be written", exception);
                 if (replacementStarted)
                 {
-                    RestorePrevious(pending.PluginId, installFolder, backupFolder);
+                    RestorePrevious(pending.PluginId, installFolder, backupFolder, previousReceipt);
                 }
 
                 store.TryDeleteStaging(pending.StagedPath);
@@ -646,9 +654,9 @@ public sealed class PluginInstallService(
     /// </summary>
     private PluginInstallResult RecoverInterruptedActivation(PluginInstallOperation pending, string installFolder)
     {
-        if (store.HasReceipt(installFolder))
+        if (store.HasReceipt(pending.PluginId, installFolder))
         {
-            var receipt = store.TryReadReceipt(installFolder);
+            var receipt = store.TryReadReceipt(pending.PluginId, installFolder);
             if (receipt is not null &&
                 string.Equals(PackageIdentity.Normalize(receipt.PackageId), pending.PackageId,
                     StringComparison.OrdinalIgnoreCase) &&
@@ -657,6 +665,16 @@ public sealed class PluginInstallService(
                 // The receipt was written just before the crash; only the marker is left.
                 store.DeletePending(pending.PluginId);
                 return PluginInstallResult.Success(GetInstallState(pending.PluginId));
+            }
+
+            if (pending.Status == PluginInstallOperationStatus.PendingRestart &&
+                Directory.Exists(installFolder) &&
+                store.FindLatestBackup(pending.PluginId) is { } interruptedBackup)
+            {
+                // An external metadata store still names the previous version after the new content was moved
+                // into place; the side backup proves the replacement ran, so adopt and record the new content.
+                var replaced = ReadPendingEntryIdentity(pending, installFolder);
+                return CompleteActivation(pending, replaced, installFolder, interruptedBackup);
             }
 
             // A recorded failure from an earlier activation; keep the record for the UI and skip it.
@@ -708,12 +726,13 @@ public sealed class PluginInstallService(
             ClaimedPluginIds = pending.ClaimedPluginIds,
             InstalledAt = clock.GetUtcNow()
         };
-        store.WriteReceipt(installFolder, receipt);
         if (store.ResolveEntryAssemblyPath(installFolder, receipt) is null)
         {
             throw new PluginPackageAssemblyException(pending.PackageId,
                 "the installed content does not contain the entry assembly");
         }
+
+        store.WriteReceipt(pending.PluginId, installFolder, receipt);
 
         store.DeletePending(pending.PluginId);
         store.TryDeleteStaging(pending.StagedPath);
@@ -825,7 +844,7 @@ public sealed class PluginInstallService(
     private InstallTarget ResolveTarget(string pluginId)
     {
         var installFolder = store.GetInstallFolder(pluginId);
-        var hasOwnedReceipt = store.HasReceipt(installFolder);
+        var hasOwnedReceipt = store.HasReceipt(pluginId, installFolder);
         var receipt = hasOwnedReceipt ? store.ReadReceipt(pluginId, installFolder) : null;
         return new InstallTarget(pluginId, installFolder, hasOwnedReceipt, receipt);
     }
@@ -859,7 +878,7 @@ public sealed class PluginInstallService(
                 "the installed package has a different package id");
         }
 
-        var ownedIds = store.ReadOwnedReceipts().Keys
+        var ownedIds = store.ReadReceipts().Keys
             .Concat(store.ListPendingPluginIds())
             .Where(id => !string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -884,7 +903,7 @@ public sealed class PluginInstallService(
             }
 
             var otherFolder = store.GetInstallFolder(ownedId);
-            if (store.TryReadReceipt(otherFolder) is not { } otherReceipt)
+            if (store.TryReadReceipt(ownedId, otherFolder) is not { } otherReceipt)
             {
                 continue;
             }
@@ -897,22 +916,29 @@ public sealed class PluginInstallService(
         }
     }
 
-    private void RestorePrevious(string pluginId, string installFolder, string? backupFolder)
+    private void RestorePrevious(string pluginId, string installFolder, string? backupFolder,
+        PluginInstallReceipt? previousReceipt)
     {
         try
         {
             if (backupFolder is not null && Directory.Exists(backupFolder))
             {
                 store.RestoreBackup(pluginId, backupFolder, installFolder);
+                if (previousReceipt is not null)
+                {
+                    store.WriteReceipt(pluginId, installFolder, previousReceipt);
+                }
             }
             else if (Directory.Exists(installFolder))
             {
                 PluginInstallStore.TryDeleteDirectory(installFolder);
+                store.DeleteReceipt(pluginId, installFolder);
             }
         }
-        catch (PluginInstallDestinationException)
+        catch (Exception exception) when (exception is PluginInstallException or IOException
+                                              or UnauthorizedAccessException)
         {
-            logger.LogCritical(
+            logger.LogCritical(exception,
                 "Plugin {PluginId} could not be restored after a failed update; its backup stays at {BackupPath}.",
                 pluginId, backupFolder);
         }
