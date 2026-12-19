@@ -1,10 +1,12 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 
 /// <summary>Compatibility of one package release with the running host.</summary>
 public sealed record PluginCompatibilityReport
 {
+    [JsonConstructor]
     private PluginCompatibilityReport(PluginCompatibilityStatus status, PluginReleaseIncompatibility reason,
         string message)
     {
