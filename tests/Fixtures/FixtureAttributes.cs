@@ -19,5 +19,3 @@ public sealed class MaxHostVersionAttribute(string value) : Attribute
 {
     public string Value { get; } = value;
 }
-
-public interface IPluginContract;

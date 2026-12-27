@@ -98,7 +98,7 @@ public sealed class PluginCompatibilityTests
     [Fact]
     public void Reader_ReadsSliceIdentityWithoutLoading()
     {
-        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("Slice.dll"), TestRuntimeOptions.Options);
+        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("Slice.dll"), TestMarketplaceConfiguration.Default);
 
         Assert.NotNull(attributes);
         Assert.Equal("SkyCD.Plugin.SlipSlice", attributes.AssemblyName);
@@ -111,7 +111,7 @@ public sealed class PluginCompatibilityTests
     [Fact]
     public void Reader_ReadsMissingMaxAsAbsent()
     {
-        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("ForeignSlice.dll"), TestRuntimeOptions.Options);
+        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("ForeignSlice.dll"), TestMarketplaceConfiguration.Default);
 
         Assert.NotNull(attributes);
         Assert.Equal("skycd.plugin.foreign-slice", attributes.PluginId);
@@ -122,7 +122,7 @@ public sealed class PluginCompatibilityTests
     [Fact]
     public void Reader_IgnoresAttributesWhenOptionsNameDifferentAttributes()
     {
-        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("Slice.dll"), new PluginRuntimeOptions());
+        var attributes = PluginAssemblyAttributes.TryRead(SlicePath("Slice.dll"), new TestMarketplaceConfiguration());
 
         Assert.NotNull(attributes);
         Assert.Equal("SkyCD.Plugin.SlipSlice", attributes.AssemblyName);
@@ -134,8 +134,8 @@ public sealed class PluginCompatibilityTests
     [Fact]
     public void Reader_ReturnsNullPluginIdForNonPluginAssembly()
     {
-        var libraryPath = typeof(PluginRuntimeOptions).Assembly.Location;
-        var attributes = PluginAssemblyAttributes.TryRead(libraryPath, TestRuntimeOptions.Options);
+        var libraryPath = typeof(IMarketplacePluginConfiguration).Assembly.Location;
+        var attributes = PluginAssemblyAttributes.TryRead(libraryPath, TestMarketplaceConfiguration.Default);
 
         Assert.NotNull(attributes);
         Assert.Null(attributes.PluginId);

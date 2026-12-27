@@ -23,10 +23,9 @@ internal sealed record PluginPackagePlan(
 /// writes into the plugin root and never loads plugin code.
 /// </summary>
 internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, NuGetVersion hostVersion,
-    TimeSpan downloadTimeout, long maxPackageBytes, PluginRuntimeOptions runtimeOptions)
+    TimeSpan downloadTimeout, long maxPackageBytes, IMarketplacePluginConfiguration configuration)
 {
-    private readonly PluginRuntimeOptions runtimeOptions =
-        runtimeOptions ?? throw new ArgumentNullException(nameof(runtimeOptions));
+    public IMarketplacePluginConfiguration Configuration { get; } = configuration;
 
     public const int MaxClaimedPluginIds = 16;
 
@@ -64,11 +63,11 @@ internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, NuGet
 
         var entryPath = ResolveEntryAssemblyPath(packageId, content);
         var entry = PluginAssemblyMetadataInspector.ReadEntryIdentity(packageId, contentDirectory, entryPath,
-            runtimeOptions);
+            Configuration);
         EnsureCompatible(packageId, version, entry);
 
         var claimed = new List<string> { entry.PluginId };
-        foreach (var identity in PluginAssemblyMetadataInspector.ReadAllIdentities(contentDirectory, runtimeOptions))
+        foreach (var identity in PluginAssemblyMetadataInspector.ReadAllIdentities(contentDirectory, Configuration))
         {
             if (claimed.Count >= MaxClaimedPluginIds)
             {
@@ -90,7 +89,7 @@ internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, NuGet
 
     public void EnsureCompatible(string packageId, string version, PluginAssemblyIdentitySnapshot entry)
     {
-        var effectiveMinHostVersion = entry.GetEffectiveMinHostVersion(runtimeOptions.DefaultMinHostVersion);
+        var effectiveMinHostVersion = entry.GetEffectiveMinHostVersion(Configuration.DefaultMinHostVersion);
         if (PluginCompatibilityEvaluator.IsCompatible(effectiveMinHostVersion, entry.EffectiveMaxHostVersion,
                 HostVersion))
         {

@@ -9,6 +9,7 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../Sdk/Fixture.Sdk.csproj" />
         <Compile Remove="Foreign/**/*.cs" />
         <Compile Include="../FixtureAttributes.cs" Link="FixtureAttributes.cs" />
     </ItemGroup>

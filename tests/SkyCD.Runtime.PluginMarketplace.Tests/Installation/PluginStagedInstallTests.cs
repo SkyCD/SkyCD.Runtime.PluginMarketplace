@@ -583,7 +583,7 @@ public sealed class PluginStagedInstallTests : IDisposable
         Assert.True((await installer.StageInstallAsync(Request("2.0.0"))).IsSuccess);
 
         var newerHost = new PluginInstallService(installer.Layout, new NuGetVersion(10, 0, 0),
-            new TestLogger<PluginInstallService>(), feed, runtimeOptions: TestRuntimeOptions.Options);
+            feed, configuration: TestMarketplaceConfiguration.Default);
         var applied = Assert.Single(await newerHost.ApplyPendingAsync());
 
         Assert.False(applied.IsSuccess);
@@ -700,8 +700,8 @@ public sealed class PluginStagedInstallTests : IDisposable
         var feed = new FakeNuGetFeed();
         var service = new PluginInstallService(
             new PluginInstallLayout(Path.Combine(root, "plugins"), Path.Combine(root, "plugins", "staging")),
-            HostVersion, new TestLogger<PluginInstallService>(), feed,
-            runtimeOptions: TestRuntimeOptions.Options);
+            HostVersion, feed,
+            configuration: TestMarketplaceConfiguration.Default);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.StageInstallAsync(Request("1.0.0")));
         await Assert.ThrowsAsync<ArgumentException>(() => service.ApplyPendingAsync());
@@ -805,9 +805,8 @@ public sealed class PluginStagedInstallTests : IDisposable
     private PluginInstallService CreateInstaller(FakeNuGetFeed feed) => new(
         new PluginInstallLayout(Path.Combine(root, "plugins"), Path.Combine(root, "staging", HostVersion.ToString())),
         HostVersion,
-        new TestLogger<PluginInstallService>(),
         feed,
-        runtimeOptions: TestRuntimeOptions.Options);
+        configuration: TestMarketplaceConfiguration.Default);
 
     private static PluginPackageRequest Request(string version) =>
         new(FakeNuGetFeed.ServiceIndexUrl, PackageId, version);
@@ -848,10 +847,11 @@ public sealed class PluginStagedInstallTests : IDisposable
 
         var resolverPaths = Directory.EnumerateFiles(pluginRoot, "*.dll", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"))
+            .Append(typeof(Fixture.IPluginContract).Assembly.Location)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var options = TestRuntimeOptions.Options;
+        var options = TestMarketplaceConfiguration.Default;
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(pluginRoot,
             new PathAssemblyResolver(resolverPaths), options);
         return entries

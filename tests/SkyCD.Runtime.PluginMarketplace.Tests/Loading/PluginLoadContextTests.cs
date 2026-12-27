@@ -76,7 +76,7 @@ public sealed class PluginLoadContextTests : IDisposable
         File.Copy(entryAssembly, entryPath);
         File.Copy(Path.ChangeExtension(entryAssembly, ".deps.json"), Path.ChangeExtension(entryPath, ".deps.json"));
 
-        var hostAssembly = typeof(PluginRuntimeOptions).Assembly;
+        var hostAssembly = typeof(IMarketplacePluginConfiguration).Assembly;
         File.Copy(hostAssembly.Location, Path.Combine(pluginDir, Path.GetFileName(hostAssembly.Location)));
 
         var context = new PluginLoadContext(pluginDir, [hostAssembly.GetName().Name!]);

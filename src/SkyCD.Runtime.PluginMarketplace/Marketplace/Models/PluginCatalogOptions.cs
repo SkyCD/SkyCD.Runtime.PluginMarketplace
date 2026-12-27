@@ -11,6 +11,8 @@ namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 /// </summary>
 public sealed record PluginCatalogOptions
 {
+    internal static PluginCatalogOptions Defaults { get; } = new();
+
     /// <summary>Catalog document locations, tried in order; the first one that answers is used.</summary>
     public IReadOnlyList<Uri> CatalogEndpoints { get; init; } = [];
 

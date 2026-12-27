@@ -10,37 +10,48 @@
 
 ## Host configuration
 
-Describe the host's SDK types by metadata name so the library never references host assemblies:
+Implement one configuration for the host version, directories, SDK contracts and catalog feeds. The cache and install lifecycle hooks are optional. The defaults use an in-memory cache and no lifecycle adapter. Use the optional `IsEntryType(Type)` and `ResolveFallbackArtwork(MarketplacePackage)` methods to customize discovery and artwork.
 
 ```csharp
+using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace;
 
-var runtimeOptions = new PluginRuntimeOptions
-{
-    ContractInterfaceFullNames = ["MyApp.Sdk.IPluginCapability"],
-    PluginIdAttributeFullName = "MyApp.Sdk.PluginIdAttribute",
-    MinHostVersionAttributeFullName = "MyApp.Sdk.MinHostVersionAttribute",
-    MaxHostVersionAttributeFullName = "MyApp.Sdk.MaxHostVersionAttribute",
-    SharedHostAssemblies = ["MyApp.Sdk", "MyApp.Shared"],
-    DefaultMinHostVersion = new Version(1, 0, 0)
-};
+// At startup, create and retain one marketplace instance:
+var factory = new PluginMarketplaceFactory(new MyMarketplaceConfiguration(pluginRoot, stagingRoot));
+using var marketplace = factory.Create();
 ```
+
+```csharp
+sealed class MyMarketplaceConfiguration(string installRoot, string stagingRoot) : IMarketplacePluginConfiguration
+{
+    public NuGetVersion HostVersion => NuGetVersion.Parse("1.4.0");
+    public string InstallRoot => installRoot;
+    public string StagingRoot => stagingRoot;
+    public IReadOnlyList<Type> ContractInterfaces => [typeof(MyApp.Sdk.IPluginCapability)];
+    public IReadOnlyCollection<string> SharedHostAssemblies => ["MyApp.Sdk"];
+    public string PluginIdAttributeFullName => "MyApp.Sdk.PluginIdAttribute";
+    public string MinHostVersionAttributeFullName => "MyApp.Sdk.MinHostVersionAttribute";
+    public IReadOnlyList<Uri> CatalogEndpoints => [new Uri("https://publisher.example/plugins.json")];
+}
+```
+
+## Marketplace events
+
+Subscribe on the marketplace instance before running an operation:
+
+```csharp
+marketplace.InstallDestinationUnavailable += (_, data) =>
+    hostNotifications.InstallDestinationUnavailable(data.PackageId, data.InstallRoot, data.Exception);
+marketplace.DiscoveryRootMissing += (_, data) =>
+    hostNotifications.DiscoveryRootMissing(data.DirectoryPath);
+```
+
+Each event provides typed fields so the host can choose its own display text or logging policy. Operations return their usual results. Handlers run synchronously on the operation's thread, and an exception in one handler does not interrupt the operation or the other handlers.
 
 ## Marketplace catalog
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
-
-var options = new PluginCatalogOptions
-{
-    CatalogEndpoints = [new Uri("https://publisher.example/plugins.json")],
-    HostVersion = new Version(1, 4, 0),
-    RuntimeIdentifier = "linux-x64"
-};
-
-using var catalog = new PluginCatalog(options);
-var result = await catalog.GetCatalogAsync();
+var result = await marketplace.Catalog.GetCatalogAsync();
 ```
 
 `PluginCatalogOptions.FallbackArtworkResolver` lets the host resolve an icon address for packages whose publisher manifest carries no relative icon path.
@@ -48,31 +59,30 @@ var result = await catalog.GetCatalogAsync();
 ## Install and update
 
 ```csharp
-using Microsoft.Extensions.Logging.Abstractions;
-using SkyCD.Runtime.PluginMarketplace.Installation;
-
-var layout = new PluginInstallLayout(pluginRoot, stagingRoot);
-var installer = new PluginInstallService(layout, hostVersion, NullLogger<PluginInstallService>.Instance,
-    runtimeOptions: runtimeOptions);
+var installer = marketplace.Installer;
 
 await installer.StageInstallAsync(new PluginPackageRequest(feedUrl, packageId, version));
 // On the next start, before plugin discovery:
 await installer.ApplyPendingAsync();
 ```
 
+For hosts with user-selectable install folders, implement `IPluginInstallRootSource` and call `marketplace.CreateConfiguredInstaller(rootSource)` once. The installer reads the current folder order for each operation. Updates, uninstalls, and pending operations stay with the root that owns the package.
+
 ## Discovery, loading and activation
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Activation;
-
-var loadContext = new PluginLoadContext(pluginDirectory, runtimeOptions.SharedHostAssemblies);
-var entry = loadContext.LoadEntry(entryPath);
-
-var activation = new PluginActivationService(activationAdapter);
-await activation.ApplyAsync([new PluginCapabilitySet(pluginId, capabilities)]);
+var scanner = marketplace.AssemblyScanner;
+foreach (var assembly in scanner.BuildFromPaths())
+{
+    if (marketplace.Discovery.ReadMetadata(assembly) is { } plugin && marketplace.IsCompatible(plugin))
+    {
+        var contributionTypes = marketplace.Discovery.FindContributionTypes(assembly);
+        // Activate these types using the host SDK and the host's service resolver.
+    }
+}
 ```
 
-The host implements `IPluginActivationAdapter` to map its own capability types onto start and stop calls.
+Discovery scans the install root and any additional discovery roots, including manually copied DLLs with no package receipt. Installer operations still use receipts to establish marketplace ownership. The host owns the returned load contexts and unloads them after deactivating the associated capabilities. The host implements `IPluginActivationAdapter` to map its capability types onto start and stop calls.
 
 ## Storage and list persistence
 

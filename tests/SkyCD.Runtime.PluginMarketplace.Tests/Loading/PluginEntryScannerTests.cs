@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using SkyCD.Runtime.PluginMarketplace.Loading;
 using SkyCD.Runtime.PluginMarketplace.Tests;
@@ -25,7 +26,7 @@ public sealed class PluginEntryScannerTests : IDisposable
             Path.Combine(installDir, "ForeignSlice.dll"));
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            TestRuntimeOptions.Options);
+            TestMarketplaceConfiguration.Default);
 
         Assert.Equal(["ForeignSlice.dll", "Slice.dll"],
             entries.Select(Path.GetFileName).Order(StringComparer.Ordinal));
@@ -39,7 +40,25 @@ public sealed class PluginEntryScannerTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(installDir, "Slice.dll"));
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            new PluginRuntimeOptions { ContractInterfaceFullNames = ["Missing.IContract"] });
+            TestMarketplaceConfiguration.Default with { ContractInterfaces = [typeof(IDisposable)] });
+
+        Assert.Empty(entries);
+    }
+
+    [Fact]
+    public void SameInterfaceNameFromDifferentAssembly_IsNotAContractMatch()
+    {
+        var root = workspace.CreateDirectory("plugins");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(root, "Slice.dll"));
+        var lookalike = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Lookalike.Sdk"),
+                AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Sdk")
+            .DefineType(typeof(Fixture.IPluginContract).FullName!, TypeAttributes.Interface |
+                TypeAttributes.Abstract | TypeAttributes.Public)
+            .CreateType()!;
+
+        var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
+            TestMarketplaceConfiguration.Default with { ContractInterfaces = [lookalike] });
 
         Assert.Empty(entries);
     }
@@ -51,7 +70,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         var installDir = workspace.CreateDirectory(Path.Combine("plugins", "example"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(installDir, "SharedSdk.dll"));
 
-        var options = TestRuntimeOptions.Options with { SharedHostAssemblies = ["SharedSdk"] };
+        var options = TestMarketplaceConfiguration.Default with { SharedHostAssemblies = ["SharedSdk"] };
 
         Assert.Empty(PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root), options));
     }
@@ -67,7 +86,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(working, "Slice.dll"));
 
         Assert.Empty(PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            TestRuntimeOptions.Options));
+            TestMarketplaceConfiguration.Default));
     }
 
     [Fact]
@@ -76,7 +95,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         var root = workspace.CreateDirectory("plugins");
         File.WriteAllText(Path.Combine(root, "broken.dll"), "not a CLR assembly");
 
-        var unreadable = PluginEntryScanner.FindUnreadableAssemblyPaths(root, TestRuntimeOptions.Options);
+        var unreadable = PluginEntryScanner.FindUnreadableAssemblyPaths(root, TestMarketplaceConfiguration.Default);
 
         Assert.Equal(Path.Combine(root, "broken.dll"), Assert.Single(unreadable));
     }
@@ -85,6 +104,7 @@ public sealed class PluginEntryScannerTests : IDisposable
     {
         var paths = Directory.EnumerateFiles(root, "*.dll", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"))
+            .Append(typeof(Fixture.IPluginContract).Assembly.Location)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.Ordinal);
         return new PathAssemblyResolver(paths);

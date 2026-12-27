@@ -7,7 +7,6 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AsyncKeyedLock;
-using Microsoft.Extensions.Logging;
 using SkyCD.Runtime.PluginMarketplace.Installation;
 using SkyCD.Runtime.PluginMarketplace.Installation.Exceptions;
 
@@ -25,14 +24,14 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 public sealed class PluginInstallService(
     PluginInstallLayout layout,
     NuGetVersion hostVersion,
-    ILogger<PluginInstallService> logger,
     HttpMessageHandler? httpHandler = null,
     TimeProvider? timeProvider = null,
     TimeSpan? downloadTimeout = null,
     long maxPackageBytes = PluginInstallService.DefaultMaxPackageBytes,
-    PluginRuntimeOptions? runtimeOptions = null,
+    IMarketplacePluginConfiguration? configuration = null,
     IPluginInstallMetadataStore? metadataStore = null,
-    IPluginInstallLifecycle? lifecycle = null)
+    IPluginInstallLifecycle? lifecycle = null,
+    PluginMarketplaceEvents? events = null)
     : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
 {
     // Multi-platform packages can contain several native runtimes. Keep a bounded download while
@@ -43,9 +42,8 @@ public sealed class PluginInstallService(
 
     private readonly PluginInstallStore store = new(layout, metadataStore);
     private readonly IPluginInstallLifecycle? lifecycle = lifecycle;
-    private readonly PluginRuntimeOptions runtimeOptions = runtimeOptions ?? new PluginRuntimeOptions();
     private readonly PluginPackageStager stager = new(httpHandler, hostVersion,
-        downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, runtimeOptions ?? new PluginRuntimeOptions());
+        downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, configuration ?? new MinimalConfiguration(hostVersion, layout));
     private readonly AsyncKeyedLocker<string> requestLock = new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncKeyedLocker<string> operationLock = new(StringComparer.OrdinalIgnoreCase);
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
@@ -167,9 +165,7 @@ public sealed class PluginInstallService(
                     return await ApplyPendingForPluginAsync(pluginId, cancellationToken).ConfigureAwait(false);
                 }
 
-                logger.LogInformation(
-                    "Staged plugin {PluginId} version {Version}; it activates on the next host restart.",
-                    operation.PluginId, operation.Version);
+                events?.OnPackageStaged(new(operation.PluginId, operation.Version));
                 return PluginInstallResult.Success(PluginInstallState.From(operation));
             }
             finally
@@ -180,8 +176,8 @@ public sealed class PluginInstallService(
         catch (PluginInstallException exception)
         {
             PluginInstallStore.TryDeleteDirectory(operationDirectory);
-            logger.LogWarning("Rejected plugin package {PackageId} {Version}: {Reason}",
-                request.NormalizedPackageId, request.NormalizedVersion, exception.Reason);
+            events?.OnPackageRejected(new(request.NormalizedPackageId, request.NormalizedVersion,
+                exception.Reason, exception));
             return Failure(exception.Reason, exception.Message, pluginId);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -258,8 +254,7 @@ public sealed class PluginInstallService(
 
         store.TryDeleteStaging(pending.StagedPath);
         store.DeletePending(pluginId);
-        logger.LogInformation("Discarded the staged operation for plugin {PluginId} version {Version}.", pluginId,
-            pending.Version);
+        events?.OnPendingOperationCancelled(new(pluginId, pending.Version));
 
         return PluginInstallResult.Success(PluginInstallState.From(pending with
         {
@@ -290,9 +285,7 @@ public sealed class PluginInstallService(
         var installFolder = store.GetInstallFolder(pluginId);
         if (!layout.IsDirectChildOfPluginRoot(installFolder))
         {
-            logger.LogWarning(
-                "Refused to uninstall plugin {PluginId}: '{Folder}' is not a folder directly below the plugin root.",
-                pluginId, installFolder);
+            events?.OnUnsafeUninstallPath(new(pluginId, installFolder));
             return Failure(PluginInstallFailureReason.UnsafeInstallPath,
                 "The plugin folder is outside the plugin root.", pluginId);
         }
@@ -317,7 +310,7 @@ public sealed class PluginInstallService(
 
             if (!store.CanDeleteUninstallFolder(installFolder))
             {
-                logger.LogInformation("Deferred uninstall of plugin {PluginId} until startup because files are in use or read-only.", pluginId);
+                events?.OnUninstallDeferred(new(pluginId, installFolder));
                 return PluginInstallResult.Success(receipt.ToState(pending));
             }
 
@@ -364,9 +357,7 @@ public sealed class PluginInstallService(
 
         if (!layout.IsDirectChildOfPluginRoot(fullFolder))
         {
-            logger.LogWarning(
-                "Refused to remove external plugin folder '{Folder}' for plugin {PluginId}: it is not a folder directly below the plugin root.",
-                fullFolder, pluginId);
+            events?.OnUnsafeUninstallPath(new(pluginId, fullFolder));
             return Failure(PluginInstallFailureReason.UnsafeInstallPath,
                 "The plugin folder is outside the plugin root.", pluginId);
         }
@@ -406,8 +397,7 @@ public sealed class PluginInstallService(
                 "The plugin files could not be deleted, so nothing was removed.", pluginId);
         }
 
-        logger.LogInformation("Removed externally installed plugin folder {Folder} for plugin {PluginId}.",
-            fullFolder, pluginId);
+        events?.OnExternalPluginRemoved(new(pluginId, fullFolder));
         await ReleaseRuntimesAsync(pluginId).ConfigureAwait(false);
         return PluginInstallResult.Success(PluginInstallState.NotInstalled(pluginId));
     }
@@ -437,7 +427,7 @@ public sealed class PluginInstallService(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Could not remove unused runtimes after uninstalling {PluginId}", pluginId);
+            events?.OnRuntimeReleaseFailed(new(pluginId, exception));
         }
     }
 
@@ -569,8 +559,7 @@ public sealed class PluginInstallService(
         }
 
         TryCleanupAfterUninstall(pending.PluginId);
-        logger.LogInformation("Uninstalled catalog plugin {PluginId} version {Version}.", pending.PluginId,
-            expectedReceipt.Version);
+        events?.OnPluginUninstalled(new(pending.PluginId, expectedReceipt.Version));
         return PluginInstallResult.Success(PluginInstallState.NotInstalled(pending.PluginId));
     }
 
@@ -585,9 +574,7 @@ public sealed class PluginInstallService(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger.LogCritical(exception,
-                "Uninstall of plugin {PluginId} failed and its folder could not be restored; the pending marker was retained.",
-                pluginId);
+            events?.OnUninstallRestoreFailed(new(pluginId, installFolder, uninstallFolder, exception));
         }
     }
 
@@ -609,8 +596,7 @@ public sealed class PluginInstallService(
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(exception, "Could not discard the staged operation or backups of uninstalled plugin {PluginId}.",
-                pluginId);
+            events?.OnUninstallCleanupFailed(new(pluginId, exception));
         }
     }
 
@@ -754,10 +740,8 @@ public sealed class PluginInstallService(
                         FailureReason = failure.Reason,
                         Error = failure.Message
                     });
-                    logger.LogError(
-                        "Activation of plugin {PluginId} version {Version} failed with {Reason}; the previous version {PreviousVersion} was {Outcome}.",
-                        pending.PluginId, pending.Version, failure.Reason, pending.PreviousVersion ?? "none",
-                        replacementStarted ? "restored" : "left untouched");
+                    events?.OnPluginActivationFailed(new(pending.PluginId, pending.Version, failure.Reason,
+                        pending.PreviousVersion, replacementStarted, exception));
                     return Failure(failure.Reason, failure.Message, pending.PluginId);
                 }
             }
@@ -767,8 +751,8 @@ public sealed class PluginInstallService(
             // Validation or conflict failure before replacement: the active version was not touched.
             store.DeletePending(pluginId);
             store.TryDeleteStaging(pending.StagedPath);
-            logger.LogError("Plugin {PluginId} version {Version} failed to activate: {Reason}", pluginId,
-                pending.Version, exception.Reason);
+            events?.OnPluginActivationFailed(new(pluginId, pending.Version, exception.Reason, pending.PreviousVersion,
+                false, exception));
             return Failure(exception.Reason, exception.Message, pending.PluginId, pending with
             {
                 Status = PluginInstallOperationStatus.Failed,
@@ -873,8 +857,7 @@ public sealed class PluginInstallService(
             store.PruneBackups(pending.PluginId, backupFolder);
         }
 
-        logger.LogInformation("Activated plugin {PluginId} version {Version}.", pending.PluginId,
-            pending.Version);
+        events?.OnPluginActivated(new(pending.PluginId, pending.Version));
         return PluginInstallResult.Success(GetInstallState(pending.PluginId));
     }
 
@@ -897,7 +880,7 @@ public sealed class PluginInstallService(
         }
 
         var identity = PluginAssemblyMetadataInspector.ReadEntryIdentity(pending.PackageId, contentRoot,
-            entryPath, runtimeOptions);
+            entryPath, stager.Configuration);
         stager.EnsureCompatible(pending.PackageId, pending.Version, identity);
         if (!string.Equals(identity.PluginId, pending.PluginId, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(identity.AssemblyName, pending.EntryAssemblyName, StringComparison.OrdinalIgnoreCase))
@@ -1070,9 +1053,7 @@ public sealed class PluginInstallService(
         catch (Exception exception) when (exception is PluginInstallException or IOException
                                               or UnauthorizedAccessException)
         {
-            logger.LogCritical(exception,
-                "Plugin {PluginId} could not be restored after a failed update; its backup stays at {BackupPath}.",
-                pluginId, backupFolder);
+            events?.OnPluginRollbackFailed(new(pluginId, installFolder, backupFolder, exception));
         }
     }
 
@@ -1110,7 +1091,7 @@ public sealed class PluginInstallService(
 
     private PluginInstallResult StagingStorageFailure(string pluginId, Exception exception)
     {
-        logger.LogWarning(exception, "Could not stage plugin {PluginId} in {StagingRoot}", pluginId, layout.StagingRoot);
+        events?.OnStagingStorageUnavailable(new(pluginId, layout.StagingRoot, exception));
         return Failure(PluginInstallFailureReason.DestinationUnavailable,
             $"Plugin '{pluginId}' could not be staged in '{layout.StagingRoot}'. {exception.Message}",
             pluginId);
@@ -1133,5 +1114,12 @@ public sealed class PluginInstallService(
         PluginInstallReceipt? Receipt)
     {
         public string? ActiveVersion => Receipt?.Version;
+    }
+
+    private sealed record MinimalConfiguration(NuGetVersion HostVersion, PluginInstallLayout Layout)
+        : IMarketplacePluginConfiguration
+    {
+        public string InstallRoot => Layout.PluginRoot;
+        public string StagingRoot => Layout.StagingRoot;
     }
 }
