@@ -1,8 +1,9 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Installation;
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
+using SkyCD.Runtime.PluginMarketplace.Marketplace.Transport;
 using Xunit;
 
 namespace SkyCD.Runtime.PluginMarketplace.Tests.Loading;
@@ -19,11 +20,13 @@ public sealed class PluginMarketplaceFactoryTests
         var endpoint = new Uri("https://publisher.example/catalog.json");
         var layout = new PluginInstallLayout(installed, Path.Combine(workspace.Root, "staging"));
         var host = NuGetVersion.Parse("3.5.0-beta.2");
-        var factory = new PluginMarketplaceFactory(host, TestRuntimeOptions.Options, layout,
-            new PluginCatalogOptions { CatalogEndpoints = [endpoint] }, [manual]);
+        var configuration = new FixtureConfiguration(host, installed, layout.StagingRoot, manual, endpoint);
+        var factory = new PluginMarketplaceFactory(configuration);
         using var marketplace = factory.Create();
         using var otherMarketplace = factory.Create();
         var scanner = marketplace.AssemblyScanner;
+        Assert.Equal(0, configuration.CatalogCachesCreated);
+        Assert.Equal(0, configuration.InstallLifecyclesCreated);
 
         try
         {
@@ -40,7 +43,10 @@ public sealed class PluginMarketplaceFactoryTests
             Assert.NotSame(marketplace.Catalog, otherMarketplace.Catalog);
             marketplace.Catalog.SetRepositorySources([new Uri("https://custom.example/plugins.json")]);
             Assert.Empty(otherMarketplace.Catalog.RepositorySources);
-            Assert.Equal(layout, installer.Layout);
+            Assert.Equal(2, configuration.CatalogCachesCreated);
+            Assert.Equal(1, configuration.InstallLifecyclesCreated);
+            Assert.Equal(layout.PluginRoot, installer.Layout.PluginRoot);
+            Assert.Equal(layout.StagingRoot, installer.Layout.StagingRoot);
             Assert.Equal(host, installer.HostVersion);
         }
         finally
@@ -49,6 +55,36 @@ public sealed class PluginMarketplaceFactoryTests
             {
                 context.Unload();
             }
+        }
+    }
+
+    private sealed class FixtureConfiguration(NuGetVersion hostVersion, string installRoot, string stagingRoot,
+        string manualRoot, Uri endpoint) : IMarketplacePluginConfiguration
+    {
+        public NuGetVersion HostVersion => hostVersion;
+        public string InstallRoot => installRoot;
+        public string StagingRoot => stagingRoot;
+        public IReadOnlyList<string> DiscoveryRoots => [manualRoot];
+        public IReadOnlyList<Uri> CatalogEndpoints => [endpoint];
+        public IReadOnlyList<Type> ContractInterfaces => TestRuntimeOptions.Options.ContractInterfaces;
+        public IReadOnlyCollection<string> SharedHostAssemblies => TestRuntimeOptions.Options.SharedHostAssemblies;
+        public string PluginIdAttributeFullName => TestRuntimeOptions.Options.PluginIdAttributeFullName;
+        public string MinHostVersionAttributeFullName => TestRuntimeOptions.Options.MinHostVersionAttributeFullName;
+        public string MaxHostVersionAttributeFullName => TestRuntimeOptions.Options.MaxHostVersionAttributeFullName;
+
+        public int CatalogCachesCreated { get; private set; }
+        public int InstallLifecyclesCreated { get; private set; }
+
+        public IPluginCatalogCache CreateCatalogCache()
+        {
+            CatalogCachesCreated++;
+            return new InMemoryPluginCatalogCache();
+        }
+
+        public IPluginInstallLifecycle? CreateInstallLifecycle()
+        {
+            InstallLifecyclesCreated++;
+            return null;
         }
     }
 }

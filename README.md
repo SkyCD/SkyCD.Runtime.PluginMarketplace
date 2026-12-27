@@ -10,33 +10,29 @@
 
 ## Host configuration
 
-Supply the host's contract types and the metadata names of its assembly attributes:
+Implement one configuration for the host version, directories, SDK contracts and catalog feeds. The cache and install lifecycle hooks are optional. The defaults use an in-memory cache and no lifecycle adapter.
 
 ```csharp
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace;
-using SkyCD.Runtime.PluginMarketplace.Installation;
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 
-var runtimeOptions = new PluginRuntimeOptions
-{
-    ContractInterfaces = [typeof(MyApp.Sdk.IPluginCapability)],
-    PluginIdAttributeFullName = "MyApp.Sdk.PluginIdAttribute",
-    MinHostVersionAttributeFullName = "MyApp.Sdk.MinHostVersionAttribute",
-    MaxHostVersionAttributeFullName = "MyApp.Sdk.MaxHostVersionAttribute",
-    SharedHostAssemblies = ["MyApp.Sdk", "MyApp.Shared"],
-    DefaultMinHostVersion = NuGetVersion.Parse("1.0.0")
-};
-var factory = new PluginMarketplaceFactory(
-    NuGetVersion.Parse("1.4.0"),
-    runtimeOptions,
-    new PluginInstallLayout(pluginRoot, stagingRoot),
-    new PluginCatalogOptions
-    {
-        CatalogEndpoints = [new Uri("https://publisher.example/plugins.json")]
-    },
-    discoveryRoots: [manualPluginRoot]);
+// At startup, create and retain one marketplace instance:
+var factory = new PluginMarketplaceFactory(new MyMarketplaceConfiguration(pluginRoot, stagingRoot));
 using var marketplace = factory.Create();
+```
+
+```csharp
+sealed class MyMarketplaceConfiguration(string installRoot, string stagingRoot) : IMarketplacePluginConfiguration
+{
+    public NuGetVersion HostVersion => NuGetVersion.Parse("1.4.0");
+    public string InstallRoot => installRoot;
+    public string StagingRoot => stagingRoot;
+    public IReadOnlyList<Type> ContractInterfaces => [typeof(MyApp.Sdk.IPluginCapability)];
+    public IReadOnlyCollection<string> SharedHostAssemblies => ["MyApp.Sdk"];
+    public string PluginIdAttributeFullName => "MyApp.Sdk.PluginIdAttribute";
+    public string MinHostVersionAttributeFullName => "MyApp.Sdk.MinHostVersionAttribute";
+    public IReadOnlyList<Uri> CatalogEndpoints => [new Uri("https://publisher.example/plugins.json")];
+}
 ```
 
 ## Marketplace catalog

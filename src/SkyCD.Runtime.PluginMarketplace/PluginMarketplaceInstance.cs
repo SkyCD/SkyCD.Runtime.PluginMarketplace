@@ -25,20 +25,20 @@ public sealed class PluginMarketplaceInstance : IDisposable
 
     internal PluginMarketplaceInstance(NuGetVersion hostVersion, PluginRuntimeOptions profile,
         PluginInstallLayout installLayout, PluginCatalogOptions catalogOptions, IReadOnlyList<string> discoveryRoots,
-        ILoggerFactory loggerFactory, Func<IPluginCatalogCache>? createCatalogCache,
-        Func<IPluginInstallLifecycle>? createInstallLifecycle)
+        ILoggerFactory loggerFactory, Func<IPluginCatalogCache> createCatalogCache,
+        Func<IPluginInstallLifecycle?> createInstallLifecycle)
     {
         HostVersion = hostVersion;
         InstallLayout = installLayout;
         this.profile = profile;
         installerLogger = loggerFactory.CreateLogger<PluginInstallService>();
-        lifecycle = new Lazy<IPluginInstallLifecycle?>(() => createInstallLifecycle?.Invoke());
+        lifecycle = new Lazy<IPluginInstallLifecycle?>(createInstallLifecycle);
         installer = new Lazy<PluginInstallService>(() => CreateInstaller(InstallLayout));
         Discovery = new DiscoveredPluginFactory(profile);
         AssemblyScanner = new AssembliesListFactory(loggerFactory.CreateLogger<AssembliesListFactory>(),
             profile, HostVersion, discoveryRoots);
         createCatalog = () => new PluginCatalog(catalogOptions,
-            createCatalogCache?.Invoke() ?? new InMemoryPluginCatalogCache(),
+            createCatalogCache(),
             new PluginRepositorySourceStore(catalogOptions));
     }
 
