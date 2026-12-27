@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,8 +11,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 /// <summary>Routes package operations to installers for the current host folders and the marketplace root.</summary>
 public sealed class ConfiguredPluginInstaller(
     IPluginInstallRootSource roots,
-    PluginMarketplaceInstance marketplace,
-    ILogger<PluginInstallService> logger)
+    PluginMarketplaceInstance marketplace)
     : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
 {
     private readonly ConcurrentDictionary<string, PluginInstallService> installers =
@@ -46,7 +44,7 @@ public sealed class ConfiguredPluginInstaller(
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
                                              or ArgumentException or NotSupportedException)
         {
-            logger.LogWarning(exception, "Could not create the configured plugin folder {PluginFolder}", path);
+            marketplace.OnInstallDestinationUnavailable(new(request.NormalizedPackageId, path, exception));
             var message = $"Could not create the configured plugin folder '{path}'. {exception.Message}";
             var state = PluginInstallState.NotInstalled(request.NormalizedPackageId) with
             {

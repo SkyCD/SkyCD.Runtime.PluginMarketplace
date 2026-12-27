@@ -110,7 +110,6 @@ public sealed class PluginInstallMetadataStoreTests : IDisposable
     private PluginInstallService CreateService(FakeNuGetFeed feed, IPluginInstallMetadataStore metadata) => new(
         new PluginInstallLayout(Path.Combine(root, "plugins"), Path.Combine(root, "staging", HostVersion.ToString())),
         HostVersion,
-        new TestLogger<PluginInstallService>(),
         feed,
         configuration: TestMarketplaceConfiguration.Default,
         metadataStore: metadata);

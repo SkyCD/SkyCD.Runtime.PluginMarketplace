@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using Microsoft.Extensions.Logging;
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Installation;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
@@ -65,8 +64,6 @@ public interface IMarketplacePluginConfiguration
     TimeSpan CacheLifetime => PluginCatalogOptions.Defaults.CacheLifetime;
 
     TimeSpan RequestTimeout => PluginCatalogOptions.Defaults.RequestTimeout;
-
-    ILoggerFactory? LoggerFactory => null;
 
     /// <summary>Creates the cache used when a marketplace instance first opens its catalog.</summary>
     IPluginCatalogCache CreateCatalogCache() => new InMemoryPluginCatalogCache();

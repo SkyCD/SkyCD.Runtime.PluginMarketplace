@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Microsoft.Extensions.Logging;
+using SkyCD.Runtime.PluginMarketplace.Activation;
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Discovery;
 using SkyCD.Runtime.PluginMarketplace.Factories;
@@ -12,10 +12,9 @@ using SkyCD.Runtime.PluginMarketplace.Marketplace.Transport;
 namespace SkyCD.Runtime.PluginMarketplace;
 
 /// <summary>A configured marketplace with a reusable catalog, installer and discovery services.</summary>
-public sealed class PluginMarketplaceInstance : IDisposable
+public sealed class PluginMarketplaceInstance : PluginMarketplaceEvents, IDisposable
 {
     private readonly IMarketplacePluginConfiguration profile;
-    private readonly ILogger<PluginInstallService> installerLogger;
     private readonly Lazy<IPluginInstallLifecycle?> lifecycle;
     private readonly Lazy<PluginInstallService> installer;
     private readonly object catalogGate = new();
@@ -25,19 +24,17 @@ public sealed class PluginMarketplaceInstance : IDisposable
 
     internal PluginMarketplaceInstance(NuGetVersion hostVersion, IMarketplacePluginConfiguration profile,
         PluginInstallLayout installLayout, PluginCatalogOptions catalogOptions, IReadOnlyList<string> discoveryRoots,
-        ILoggerFactory loggerFactory, Func<IPluginCatalogCache> createCatalogCache,
+        Func<IPluginCatalogCache> createCatalogCache,
         Func<IPluginInstallLifecycle?> createInstallLifecycle)
     {
         HostVersion = hostVersion;
         InstallRoot = installLayout.PluginRoot;
         StagingRoot = installLayout.StagingRoot;
         this.profile = profile;
-        installerLogger = loggerFactory.CreateLogger<PluginInstallService>();
         lifecycle = new Lazy<IPluginInstallLifecycle?>(createInstallLifecycle);
         installer = new Lazy<PluginInstallService>(() => CreateInstaller(InstallRoot, StagingRoot));
         Discovery = new DiscoveredPluginFactory(profile);
-        AssemblyScanner = new AssembliesListFactory(loggerFactory.CreateLogger<AssembliesListFactory>(),
-            profile, HostVersion, discoveryRoots);
+        AssemblyScanner = new AssembliesListFactory(profile, HostVersion, discoveryRoots, this);
         createCatalog = () => new PluginCatalog(catalogOptions,
             createCatalogCache(),
             new PluginRepositorySourceStore(catalogOptions));
@@ -69,15 +66,18 @@ public sealed class PluginMarketplaceInstance : IDisposable
 
     /// <summary>Creates an installer for a user-selected layout using this marketplace's host profile.</summary>
     public PluginInstallService CreateInstaller(string installRoot, string stagingRoot) =>
-        new(new PluginInstallLayout(installRoot, stagingRoot), HostVersion, installerLogger,
-            configuration: profile, lifecycle: lifecycle.Value);
+        new(new PluginInstallLayout(installRoot, stagingRoot), HostVersion,
+            configuration: profile, lifecycle: lifecycle.Value, events: this);
 
     /// <summary>Routes install operations through the host's current ordered installation directories.</summary>
     public ConfiguredPluginInstaller CreateConfiguredInstaller(IPluginInstallRootSource roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        return new ConfiguredPluginInstaller(roots, this, installerLogger);
+        return new ConfiguredPluginInstaller(roots, this);
     }
+
+    /// <summary>Creates a capability activation service that publishes through this marketplace instance.</summary>
+    public PluginActivationService CreateActivationService(IPluginActivationAdapter adapter) => new(adapter, this);
 
     public bool IsCompatible(DiscoveredPlugin plugin) =>
         PluginCompatibilityEvaluator.IsCompatible(plugin.MinHostVersion, plugin.MaxHostVersion, HostVersion);

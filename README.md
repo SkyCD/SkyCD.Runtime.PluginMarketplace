@@ -35,6 +35,19 @@ sealed class MyMarketplaceConfiguration(string installRoot, string stagingRoot) 
 }
 ```
 
+## Marketplace events
+
+Subscribe on the marketplace instance before running an operation:
+
+```csharp
+marketplace.InstallDestinationUnavailable += (_, data) =>
+    hostNotifications.InstallDestinationUnavailable(data.PackageId, data.InstallRoot, data.Exception);
+marketplace.DiscoveryRootMissing += (_, data) =>
+    hostNotifications.DiscoveryRootMissing(data.DirectoryPath);
+```
+
+Each event provides typed fields so the host can choose its own display text or logging policy. Operations return their usual results. Handlers run synchronously on the operation's thread, and an exception in one handler does not interrupt the operation or the other handlers.
+
 ## Marketplace catalog
 
 ```csharp

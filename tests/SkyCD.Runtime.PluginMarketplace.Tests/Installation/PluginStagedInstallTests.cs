@@ -583,7 +583,7 @@ public sealed class PluginStagedInstallTests : IDisposable
         Assert.True((await installer.StageInstallAsync(Request("2.0.0"))).IsSuccess);
 
         var newerHost = new PluginInstallService(installer.Layout, new NuGetVersion(10, 0, 0),
-            new TestLogger<PluginInstallService>(), feed, configuration: TestMarketplaceConfiguration.Default);
+            feed, configuration: TestMarketplaceConfiguration.Default);
         var applied = Assert.Single(await newerHost.ApplyPendingAsync());
 
         Assert.False(applied.IsSuccess);
@@ -700,7 +700,7 @@ public sealed class PluginStagedInstallTests : IDisposable
         var feed = new FakeNuGetFeed();
         var service = new PluginInstallService(
             new PluginInstallLayout(Path.Combine(root, "plugins"), Path.Combine(root, "plugins", "staging")),
-            HostVersion, new TestLogger<PluginInstallService>(), feed,
+            HostVersion, feed,
             configuration: TestMarketplaceConfiguration.Default);
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.StageInstallAsync(Request("1.0.0")));
@@ -805,7 +805,6 @@ public sealed class PluginStagedInstallTests : IDisposable
     private PluginInstallService CreateInstaller(FakeNuGetFeed feed) => new(
         new PluginInstallLayout(Path.Combine(root, "plugins"), Path.Combine(root, "staging", HostVersion.ToString())),
         HostVersion,
-        new TestLogger<PluginInstallService>(),
         feed,
         configuration: TestMarketplaceConfiguration.Default);
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 
 namespace SkyCD.Runtime.PluginMarketplace.Activation;
 
@@ -17,13 +16,13 @@ public sealed class PluginActivationService
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly List<ActiveCapability> active = [];
     private readonly IPluginActivationAdapter adapter;
-    private readonly ILogger<PluginActivationService>? logger;
+    private readonly PluginMarketplaceEvents? events;
 
     public PluginActivationService(IPluginActivationAdapter adapter,
-        ILogger<PluginActivationService>? logger = null)
+        PluginMarketplaceEvents? events = null)
     {
         this.adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
-        this.logger = logger;
+        this.events = events;
     }
 
     /// <summary>Gets the number of capabilities currently started by this service.</summary>
@@ -92,11 +91,9 @@ public sealed class PluginActivationService
 
                 try
                 {
-                    logger?.LogInformation("Activating plugin {PluginId} capability {Capability}.",
-                        entry.PluginId, entry.Capability.GetType().FullName);
+                    events?.OnCapabilityActivating(new(entry.PluginId, entry.Capability.GetType()));
                     await adapter.ActivateAsync(entry.Capability, cancellationToken).ConfigureAwait(false);
-                    logger?.LogInformation("Activated plugin {PluginId} capability {Capability}.",
-                        entry.PluginId, entry.Capability.GetType().FullName);
+                    events?.OnCapabilityActivated(new(entry.PluginId, entry.Capability.GetType()));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -106,9 +103,7 @@ public sealed class PluginActivationService
                 catch (Exception exception)
                 {
                     RemoveFromActive(entry);
-                    logger?.LogWarning(exception,
-                        "Plugin '{PluginId}' capability '{Capability}' failed to activate.",
-                        entry.PluginId, entry.Capability.GetType().FullName);
+                    events?.OnCapabilityActivationFailed(new(entry.PluginId, entry.Capability.GetType(), exception));
                 }
             }
         }
@@ -146,8 +141,7 @@ public sealed class PluginActivationService
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            logger?.LogInformation("Deactivating plugin {PluginId} capability {Capability}.",
-                entry.PluginId, entry.Capability.GetType().FullName);
+            events?.OnCapabilityDeactivating(new(entry.PluginId, entry.Capability.GetType()));
             await adapter.DeactivateAsync(entry.Capability, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -156,15 +150,12 @@ public sealed class PluginActivationService
         }
         catch (Exception exception)
         {
-            logger?.LogWarning(exception,
-                "Plugin '{PluginId}' capability '{Capability}' failed to deactivate.",
-                entry.PluginId, entry.Capability.GetType().FullName);
+            events?.OnCapabilityDeactivationFailed(new(entry.PluginId, entry.Capability.GetType(), exception));
             return false;
         }
 
         RemoveFromActive(entry);
-        logger?.LogInformation("Deactivated plugin {PluginId} capability {Capability}.",
-            entry.PluginId, entry.Capability.GetType().FullName);
+        events?.OnCapabilityDeactivated(new(entry.PluginId, entry.Capability.GetType()));
         return true;
     }
 

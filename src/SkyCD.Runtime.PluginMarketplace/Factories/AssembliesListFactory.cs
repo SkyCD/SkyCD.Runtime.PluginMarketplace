@@ -8,15 +8,15 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Threading;
-using Microsoft.Extensions.Logging;
 using SkyCD.Runtime.PluginMarketplace.Loading;
 
 using SkyCD.Runtime.PluginMarketplace.Discovery;
 
 namespace SkyCD.Runtime.PluginMarketplace.Factories;
 
-public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger, IMarketplacePluginConfiguration options,
-    NuGetVersion? configuredHostVersion = null, IReadOnlyList<string>? discoveryRoots = null)
+public sealed class AssembliesListFactory(IMarketplacePluginConfiguration options,
+    NuGetVersion? configuredHostVersion = null, IReadOnlyList<string>? discoveryRoots = null,
+    PluginMarketplaceEvents? events = null)
 {
     /// <summary>Contexts created by the last <see cref="BuildFromPaths"/> call, one per plugin folder.</summary>
     public IReadOnlyCollection<PluginLoadContext> LoadedContexts { get; private set; } = [];
@@ -34,7 +34,7 @@ public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger,
             cancellationToken.ThrowIfCancellationRequested();
             if (!Directory.Exists(directory))
             {
-                logger.LogWarning("Plugin directory not found: {Directory}", directory);
+                events?.OnDiscoveryRootMissing(new(directory));
                 continue;
             }
 
@@ -44,16 +44,14 @@ public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger,
                 foreach (var unreadable in PluginEntryScanner.FindUnreadableAssemblyPaths(directory,
                              options, cancellationToken))
                 {
-                    logger.LogWarning("Skipped '{AssemblyPath}' while scanning plugin assemblies.",
-                        unreadable);
+                    events?.OnPluginAssemblySkipped(new(unreadable, PluginAssemblySkipReason.UnreadableMetadata, null));
                 }
 
                 BuildFromDirectory(directory, resolver, assemblies, contexts, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                logger.LogWarning(exception, "Skipped plugin directory '{Directory}' while scanning assemblies.",
-                    directory);
+                events?.OnDiscoveryRootScanFailed(new(directory, exception));
             }
         }
 
@@ -96,8 +94,7 @@ public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger,
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Could not inspect dependency assemblies for plugin '{AssemblyName}'.",
-                    assembly.FullName);
+                events?.OnPluginDependencyInspectionFailed(new(assembly.FullName, exception));
             }
         }
 
@@ -174,8 +171,7 @@ public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger,
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Skipped '{AssemblyPath}' while scanning plugin assemblies.",
-                    entryPath);
+                events?.OnPluginAssemblySkipped(new(entryPath, PluginAssemblySkipReason.LoadFailed, exception));
             }
         }
     }

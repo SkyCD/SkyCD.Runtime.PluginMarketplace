@@ -67,6 +67,42 @@ public sealed class ConfiguredPluginInstallerTests
         Assert.False(Directory.Exists(installFolder));
     }
 
+    [Fact]
+    public async Task MarketplacePublishesStructuredEventsWithoutChangingOperationResults()
+    {
+        using var workspace = new TestWorkspace();
+        var installRoot = workspace.CreateDirectory("installed");
+        var missingRoot = Path.Combine(workspace.Root, "missing");
+        var configuration = TestMarketplaceConfiguration.Default with
+        {
+            InstallRoot = installRoot,
+            StagingRoot = workspace.CreateDirectory("staging"),
+        };
+        using var marketplace = new PluginMarketplaceFactory(configuration).Create();
+        var rootSource = new TestRootSource(installRoot)
+        {
+            ConfiguredRoots = [Path.GetPathRoot(installRoot)!]
+        };
+        var installer = marketplace.CreateConfiguredInstaller(rootSource);
+
+        var missingRoots = new List<DiscoveryRootEvent>();
+        var destinations = new List<InstallDestinationUnavailableEvent>();
+        marketplace.DiscoveryRootMissing += (_, data) => missingRoots.Add(data);
+        marketplace.InstallDestinationUnavailable += (_, _) => throw new InvalidOperationException("Observer failed.");
+        marketplace.InstallDestinationUnavailable += (_, data) => destinations.Add(data);
+
+        Assert.Empty(marketplace.AssemblyScanner.BuildFromPaths([missingRoot]));
+        var failed = await installer.StageInstallAsync(new PluginPackageRequest(
+            "https://publisher.example/v3/index.json", "Fixture.Package", "1.0.0"));
+
+        Assert.Equal(missingRoot, Assert.Single(missingRoots).DirectoryPath);
+        var destination = Assert.Single(destinations);
+        Assert.Equal("Fixture.Package", destination.PackageId);
+        Assert.Equal(Path.GetPathRoot(installRoot), destination.InstallRoot);
+        Assert.IsType<ArgumentException>(destination.Exception);
+        Assert.Equal(PluginInstallFailureReason.DestinationUnavailable, failed.FailureReason);
+    }
+
     private static void WriteJson<T>(string path, T value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

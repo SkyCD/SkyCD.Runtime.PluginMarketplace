@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Installation;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
@@ -18,7 +16,6 @@ public sealed class PluginMarketplaceFactory
     private readonly PluginInstallLayout layout;
     private readonly PluginCatalogOptions catalog;
     private readonly IReadOnlyList<string> discoveryRoots;
-    private readonly ILoggerFactory loggerFactory;
     private readonly Func<IPluginCatalogCache> createCatalogCache;
     private readonly Func<IPluginInstallLifecycle?> createInstallLifecycle;
 
@@ -45,13 +42,12 @@ public sealed class PluginMarketplaceFactory
             RequestTimeout = configuration.RequestTimeout
         };
         discoveryRoots = Array.AsReadOnly(configuration.DiscoveryRoots.Append(layout.PluginRoot).Distinct().ToArray());
-        loggerFactory = configuration.LoggerFactory ?? NullLoggerFactory.Instance;
         createCatalogCache = configuration.CreateCatalogCache;
         createInstallLifecycle = configuration.CreateInstallLifecycle;
     }
 
     public PluginMarketplaceInstance Create() =>
-        new(catalog.HostVersion, profile, layout, catalog, discoveryRoots, loggerFactory,
+        new(catalog.HostVersion, profile, layout, catalog, discoveryRoots,
             createCatalogCache, createInstallLifecycle);
 
     private sealed class DiscoveryConfiguration(IMarketplacePluginConfiguration source, PluginInstallLayout layout)
