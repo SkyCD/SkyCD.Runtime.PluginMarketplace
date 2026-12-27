@@ -13,7 +13,10 @@
 Describe the host's SDK types by metadata name so the library never references host assemblies:
 
 ```csharp
+using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace;
+using SkyCD.Runtime.PluginMarketplace.Installation;
+using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 
 var runtimeOptions = new PluginRuntimeOptions
 {
@@ -22,24 +25,25 @@ var runtimeOptions = new PluginRuntimeOptions
     MinHostVersionAttributeFullName = "MyApp.Sdk.MinHostVersionAttribute",
     MaxHostVersionAttributeFullName = "MyApp.Sdk.MaxHostVersionAttribute",
     SharedHostAssemblies = ["MyApp.Sdk", "MyApp.Shared"],
-    DefaultMinHostVersion = new Version(1, 0, 0)
+    DefaultMinHostVersion = NuGetVersion.Parse("1.0.0")
 };
+var runtime = new PluginRuntime(
+    NuGetVersion.Parse("1.4.0"),
+    runtimeOptions,
+    new PluginInstallLayout(pluginRoot, stagingRoot),
+    new PluginCatalogOptions
+    {
+        CatalogEndpoints = [new Uri("https://publisher.example/plugins.json")]
+    },
+    discoveryRoots: [manualPluginRoot]);
 ```
 
 ## Marketplace catalog
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
 
-var options = new PluginCatalogOptions
-{
-    CatalogEndpoints = [new Uri("https://publisher.example/plugins.json")],
-    HostVersion = new Version(1, 4, 0),
-    RuntimeIdentifier = "linux-x64"
-};
-
-using var catalog = new PluginCatalog(options);
+using var catalog = new PluginCatalog(runtime.CatalogOptions);
 var result = await catalog.GetCatalogAsync();
 ```
 
@@ -51,9 +55,7 @@ var result = await catalog.GetCatalogAsync();
 using Microsoft.Extensions.Logging.Abstractions;
 using SkyCD.Runtime.PluginMarketplace.Installation;
 
-var layout = new PluginInstallLayout(pluginRoot, stagingRoot);
-var installer = new PluginInstallService(layout, hostVersion, NullLogger<PluginInstallService>.Instance,
-    runtimeOptions: runtimeOptions);
+var installer = runtime.CreateInstaller(NullLogger<PluginInstallService>.Instance);
 
 await installer.StageInstallAsync(new PluginPackageRequest(feedUrl, packageId, version));
 // On the next start, before plugin discovery:
@@ -63,16 +65,20 @@ await installer.ApplyPendingAsync();
 ## Discovery, loading and activation
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Activation;
+using SkyCD.Runtime.PluginMarketplace.Factories;
 
-var loadContext = new PluginLoadContext(pluginDirectory, runtimeOptions.SharedHostAssemblies);
-var entry = loadContext.LoadEntry(entryPath);
-
-var activation = new PluginActivationService(activationAdapter);
-await activation.ApplyAsync([new PluginCapabilitySet(pluginId, capabilities)]);
+var scanner = runtime.CreateAssemblyScanner(NullLogger<AssembliesListFactory>.Instance);
+foreach (var assembly in scanner.BuildFromPaths())
+{
+    if (runtime.Discovery.ReadMetadata(assembly) is { } plugin && runtime.IsCompatible(plugin))
+    {
+        var contributionTypes = runtime.Discovery.FindContributionTypes(assembly);
+        // Activate these types using the host SDK and the host's service resolver.
+    }
+}
 ```
 
-The host implements `IPluginActivationAdapter` to map its own capability types onto start and stop calls.
+Discovery scans the install root and any additional discovery roots, including manually copied DLLs with no package receipt. Installer operations still use receipts to establish marketplace ownership. The host owns the returned load contexts and unloads them after deactivating the associated capabilities. The host implements `IPluginActivationAdapter` to map its capability types onto start and stop calls.
 
 ## Storage and list persistence
 

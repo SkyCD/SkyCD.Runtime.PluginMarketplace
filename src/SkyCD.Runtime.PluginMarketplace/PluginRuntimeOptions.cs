@@ -32,6 +32,12 @@ public sealed record PluginRuntimeOptions
     /// </summary>
     public IReadOnlyCollection<string> SharedHostAssemblies { get; init; } = [];
 
+    /// <summary>Assembly containing host-owned capabilities. Discovery skips its on-disk copies.</summary>
+    public Assembly? BuiltInPluginAssembly { get; init; }
+
+    /// <summary>Full name of the repeatable attribute whose first argument is a required plugin id.</summary>
+    public string RequiredPluginAttributeFullName { get; init; } = string.Empty;
+
     /// <summary>Host version assumed when a plugin declares no minimum host version.</summary>
     public NuGetVersion DefaultMinHostVersion { get; init; } = new(0, 0, 0);
 
