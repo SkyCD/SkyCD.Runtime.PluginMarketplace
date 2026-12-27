@@ -192,8 +192,7 @@ public static class PluginEntryScanner
             return types.Any(type => options.EntryTypePredicate is { } predicate
                 ? predicate(type)
                 : !type.IsAbstract &&
-                  type.GetInterfaces().Any(face => options.ContractInterfaceFullNames.Any(name =>
-                      string.Equals(face.FullName, name, StringComparison.Ordinal))) &&
+                  options.MatchesMetadataContract(type) &&
                   type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0));
         }
         catch (Exception)

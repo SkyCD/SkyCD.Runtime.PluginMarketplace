@@ -10,7 +10,7 @@
 
 ## Host configuration
 
-Describe the host's SDK types by metadata name so the library never references host assemblies:
+Supply the host's contract types and the metadata names of its assembly attributes:
 
 ```csharp
 using NuGet.Versioning;
@@ -20,7 +20,7 @@ using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 
 var runtimeOptions = new PluginRuntimeOptions
 {
-    ContractInterfaceFullNames = ["MyApp.Sdk.IPluginCapability"],
+    ContractInterfaces = [typeof(MyApp.Sdk.IPluginCapability)],
     PluginIdAttributeFullName = "MyApp.Sdk.PluginIdAttribute",
     MinHostVersionAttributeFullName = "MyApp.Sdk.MinHostVersionAttribute",
     MaxHostVersionAttributeFullName = "MyApp.Sdk.MaxHostVersionAttribute",

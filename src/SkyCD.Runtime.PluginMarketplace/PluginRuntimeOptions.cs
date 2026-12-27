@@ -2,6 +2,7 @@ using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Linq;
 
 namespace SkyCD.Runtime.PluginMarketplace;
 
@@ -12,10 +13,9 @@ namespace SkyCD.Runtime.PluginMarketplace;
 public sealed record PluginRuntimeOptions
 {
     /// <summary>
-    /// Full names of the contract interfaces that mark a type as a plugin capability. Empty disables the
-    /// capability check, so any concrete public type with a parameterless constructor marks an entry assembly.
+    /// Host interface types that mark a type as a plugin capability.
     /// </summary>
-    public IReadOnlyCollection<string> ContractInterfaceFullNames { get; init; } = [];
+    public IReadOnlyList<Type> ContractInterfaces { get; init; } = [];
 
     /// <summary>Full name of the assembly attribute carrying the plugin id, or empty when the assembly name is used.</summary>
     public string PluginIdAttributeFullName { get; init; } = string.Empty;
@@ -46,4 +46,21 @@ public sealed record PluginRuntimeOptions
     /// set it replaces the default concrete-type, contract-interface and parameterless-constructor check.
     /// </summary>
     public Func<Type, bool>? EntryTypePredicate { get; init; }
+
+    /// <summary>Checks interface identities on a type read through a metadata-only load context.</summary>
+    public bool MatchesMetadataContract(Type candidate) =>
+        candidate.GetInterfaces().Any(face => ContractInterfaces.Any(contract => MatchesInterface(face, contract)));
+
+    private static bool MatchesInterface(Type face, Type contract)
+    {
+        if (!string.Equals(face.FullName, contract.FullName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var candidateAssembly = face.Assembly.GetName();
+        var contractAssembly = contract.Assembly.GetName();
+        return AssemblyName.ReferenceMatchesDefinition(candidateAssembly, contractAssembly) &&
+               (candidateAssembly.GetPublicKeyToken() ?? []).SequenceEqual(contractAssembly.GetPublicKeyToken() ?? []);
+    }
 }

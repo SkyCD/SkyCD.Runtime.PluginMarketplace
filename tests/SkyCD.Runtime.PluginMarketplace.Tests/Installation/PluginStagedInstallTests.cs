@@ -848,6 +848,7 @@ public sealed class PluginStagedInstallTests : IDisposable
 
         var resolverPaths = Directory.EnumerateFiles(pluginRoot, "*.dll", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"))
+            .Append(typeof(Fixture.IPluginContract).Assembly.Location)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.Ordinal)
             .ToArray();

@@ -20,7 +20,7 @@ public sealed class PluginMarketplaceFactory(
 {
     private readonly PluginRuntimeOptions configuredProfile = profile with
     {
-        ContractInterfaceFullNames = Array.AsReadOnly(profile.ContractInterfaceFullNames.ToArray()),
+        ContractInterfaces = Array.AsReadOnly(profile.ContractInterfaces.ToArray()),
         SharedHostAssemblies = Array.AsReadOnly(profile.SharedHostAssemblies.ToArray())
     };
 

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using SkyCD.Runtime.PluginMarketplace.Loading;
 using SkyCD.Runtime.PluginMarketplace.Tests;
@@ -39,7 +40,25 @@ public sealed class PluginEntryScannerTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(installDir, "Slice.dll"));
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            new PluginRuntimeOptions { ContractInterfaceFullNames = ["Missing.IContract"] });
+            new PluginRuntimeOptions { ContractInterfaces = [typeof(IDisposable)] });
+
+        Assert.Empty(entries);
+    }
+
+    [Fact]
+    public void SameInterfaceNameFromDifferentAssembly_IsNotAContractMatch()
+    {
+        var root = workspace.CreateDirectory("plugins");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(root, "Slice.dll"));
+        var lookalike = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Lookalike.Sdk"),
+                AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Sdk")
+            .DefineType(typeof(Fixture.IPluginContract).FullName!, TypeAttributes.Interface |
+                TypeAttributes.Abstract | TypeAttributes.Public)
+            .CreateType()!;
+
+        var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
+            new PluginRuntimeOptions { ContractInterfaces = [lookalike] });
 
         Assert.Empty(entries);
     }
@@ -85,6 +104,7 @@ public sealed class PluginEntryScannerTests : IDisposable
     {
         var paths = Directory.EnumerateFiles(root, "*.dll", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"))
+            .Append(typeof(Fixture.IPluginContract).Assembly.Location)
             .Select(Path.GetFullPath)
             .Distinct(StringComparer.Ordinal);
         return new PathAssemblyResolver(paths);

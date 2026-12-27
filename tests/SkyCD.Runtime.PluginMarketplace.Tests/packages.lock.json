@@ -207,6 +207,9 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "fixture.sdk": {
+        "type": "Project"
+      },
       "skycd.runtime.pluginmarketplace": {
         "type": "Project",
         "dependencies": {

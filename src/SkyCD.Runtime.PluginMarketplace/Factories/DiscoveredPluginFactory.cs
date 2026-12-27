@@ -44,8 +44,7 @@ public sealed class DiscoveredPluginFactory(PluginRuntimeOptions options)
     public IReadOnlyList<Type> FindContributionTypes(Assembly assembly, Func<Type, bool>? additionalContribution = null) =>
         assembly.GetTypes()
             .Where(type => !type.IsAbstract && !type.ContainsGenericParameters)
-            .Where(type => type.GetInterfaces().Any(face =>
-                face.FullName is { } name && options.ContractInterfaceFullNames.Contains(name, StringComparer.Ordinal)) ||
+            .Where(type => options.ContractInterfaces.Any(contract => contract.IsAssignableFrom(type)) ||
                 additionalContribution?.Invoke(type) == true)
             .OrderBy(type => type.FullName, StringComparer.Ordinal)
             .ToArray();
