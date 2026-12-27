@@ -1,3 +1,6 @@
+using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
+using System.Text.Json.Serialization;
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 
@@ -44,8 +47,8 @@ public sealed record PublisherManifestCacheEntry(
 public sealed record CachedManifestRelease(
     string PackageId,
     string Version,
-    Version MinHostVersion,
-    Version? MaxHostVersion,
+    [property: JsonConverter(typeof(HostVersionJsonConverter))] NuGetVersion MinHostVersion,
+    [property: JsonConverter(typeof(HostVersionJsonConverter))] NuGetVersion? MaxHostVersion,
     IReadOnlyList<string> Platforms,
     string? DisplayName,
     string? Summary,

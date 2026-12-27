@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,6 +15,27 @@ namespace SkyCD.Runtime.PluginMarketplace.Tests.Marketplace;
 /// <summary>End-to-end resolution of the catalog, manifests and NuGet feeds through a deterministic handler.</summary>
 public sealed class PluginCatalogResolutionTests
 {
+    [Theory]
+    [InlineData("3.1.0-beta.2", "3.1.0", PluginCompatibilityStatus.Incompatible)]
+    [InlineData("3.1.0", "3.1.0-beta.1", PluginCompatibilityStatus.Compatible)]
+    public async Task CatalogUsesPrereleaseHostBounds(string host, string minimum, PluginCompatibilityStatus expected)
+    {
+        var (catalog, feed) = PluginCatalogFixture.Create(options => options with
+        {
+            HostVersion = NuGetVersion.Parse(host)
+        });
+        using var _ = catalog;
+        feed.Serve(PluginCatalogFixture.CatalogUrl, PluginCatalogFixture.Catalog(PluginCatalogFixture.SourceAUri));
+        feed.ServeNuGetFeed(PluginCatalogFixture.FeedA, PluginCatalogFixture.FeedABase,
+            ("SkyCD.Plugin.Example", ["1.0.0"]));
+        feed.Serve(PluginCatalogFixture.SourceAUri, PluginCatalogFixture.Manifest(PluginCatalogFixture.FeedA,
+            PluginCatalogFixture.Package("SkyCD.Plugin.Example", PluginCatalogFixture.Release("1.0.0", minimum))));
+
+        var release = Assert.Single(Assert.Single((await catalog.GetCatalogAsync()).Snapshot.Packages).Releases);
+        Assert.Equal(expected, release.Compatibility.Status);
+        Assert.Equal(minimum, release.MinHostVersion.ToNormalizedString());
+    }
+
     [Fact]
     public async Task LoadsSingleSourceAndSelectsTheHighestCompatibleRelease()
     {

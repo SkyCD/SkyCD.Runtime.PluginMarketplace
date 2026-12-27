@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,10 +23,12 @@ public sealed record MarketplaceRelease
     public required PluginPackageVersion Version { get; init; }
 
     /// <summary>Minimum host version declared by the release.</summary>
-    public required Version MinHostVersion { get; init; }
+    [JsonConverter(typeof(HostVersionJsonConverter))]
+    public required NuGetVersion MinHostVersion { get; init; }
 
     /// <summary>Optional maximum host version declared by the release.</summary>
-    public Version? MaxHostVersion { get; init; }
+    [JsonConverter(typeof(HostVersionJsonConverter))]
+    public NuGetVersion? MaxHostVersion { get; init; }
 
     /// <summary>Runtime identifiers the release is published for; empty means any platform.</summary>
     public IReadOnlyList<string> Platforms { get; init; } = [];

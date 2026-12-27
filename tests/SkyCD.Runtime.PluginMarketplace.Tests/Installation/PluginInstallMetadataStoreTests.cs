@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -17,7 +18,7 @@ public sealed class PluginInstallMetadataStoreTests : IDisposable
 {
     private const string PluginId = "skycd.plugin.slip-slice";
 
-    private static readonly Version HostVersion = new(3, 5, 0);
+    private static readonly NuGetVersion HostVersion = new(3, 5, 0);
 
     private readonly TestWorkspace workspace = new();
 

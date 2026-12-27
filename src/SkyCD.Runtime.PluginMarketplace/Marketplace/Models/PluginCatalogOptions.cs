@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,7 +41,7 @@ public sealed record PluginCatalogOptions
     }
 
     /// <summary>Running host version, compared with each release's host range.</summary>
-    public Version HostVersion { get; init; } = new(0, 0, 0);
+    public NuGetVersion HostVersion { get; init; } = new(0, 0, 0);
 
     /// <summary>Running runtime identifier, for example <c>win-x64</c>; the platform part decides package
     /// architecture eligibility.</summary>

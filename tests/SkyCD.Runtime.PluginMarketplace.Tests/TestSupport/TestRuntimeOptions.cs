@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 
 namespace SkyCD.Runtime.PluginMarketplace.Tests;
@@ -16,6 +17,6 @@ internal static class TestRuntimeOptions
         PluginIdAttributeFullName = PluginIdAttributeFullName,
         MinHostVersionAttributeFullName = MinHostVersionAttributeFullName,
         MaxHostVersionAttributeFullName = MaxHostVersionAttributeFullName,
-        DefaultMinHostVersion = new Version(3, 0, 0)
+        DefaultMinHostVersion = new NuGetVersion(3, 0, 0)
     };
 }

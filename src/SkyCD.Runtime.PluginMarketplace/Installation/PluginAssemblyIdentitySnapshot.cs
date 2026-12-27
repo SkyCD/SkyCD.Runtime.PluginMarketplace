@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Text.Json.Serialization;
 
@@ -25,16 +26,16 @@ public sealed record PluginAssemblyIdentitySnapshot
     /// <summary>Package-relative path of the entry assembly (forward slashes).</summary>
     public required string EntryAssemblyPath { get; init; }
 
-    public bool IsCompatibleWith(Version hostVersion, Version defaultMinHostVersion) =>
+    public bool IsCompatibleWith(NuGetVersion hostVersion, NuGetVersion defaultMinHostVersion) =>
         Discovery.PluginCompatibilityEvaluator.IsCompatibleWithBounds(hostVersion, MinHostVersion, MaxHostVersion,
             defaultMinHostVersion);
 
     /// <summary>Declared minimum host version, or <paramref name="defaultMinHostVersion"/> when absent.</summary>
-    public Version GetEffectiveMinHostVersion(Version defaultMinHostVersion) =>
+    public NuGetVersion GetEffectiveMinHostVersion(NuGetVersion defaultMinHostVersion) =>
         Discovery.PluginCompatibilityEvaluator.TryParseBound(MinHostVersion)
         ?? (defaultMinHostVersion ?? throw new ArgumentNullException(nameof(defaultMinHostVersion)));
 
     [JsonIgnore]
-    public Version? EffectiveMaxHostVersion =>
+    public NuGetVersion? EffectiveMaxHostVersion =>
         Discovery.PluginCompatibilityEvaluator.TryParseBound(MaxHostVersion);
 }
