@@ -27,7 +27,7 @@ var runtimeOptions = new PluginRuntimeOptions
     SharedHostAssemblies = ["MyApp.Sdk", "MyApp.Shared"],
     DefaultMinHostVersion = NuGetVersion.Parse("1.0.0")
 };
-var runtime = new PluginRuntime(
+var factory = new PluginMarketplaceFactory(
     NuGetVersion.Parse("1.4.0"),
     runtimeOptions,
     new PluginInstallLayout(pluginRoot, stagingRoot),
@@ -36,15 +36,13 @@ var runtime = new PluginRuntime(
         CatalogEndpoints = [new Uri("https://publisher.example/plugins.json")]
     },
     discoveryRoots: [manualPluginRoot]);
+using var marketplace = factory.Create();
 ```
 
 ## Marketplace catalog
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Marketplace.Services;
-
-using var catalog = new PluginCatalog(runtime.CatalogOptions);
-var result = await catalog.GetCatalogAsync();
+var result = await marketplace.Catalog.GetCatalogAsync();
 ```
 
 `PluginCatalogOptions.FallbackArtworkResolver` lets the host resolve an icon address for packages whose publisher manifest carries no relative icon path.
@@ -52,10 +50,7 @@ var result = await catalog.GetCatalogAsync();
 ## Install and update
 
 ```csharp
-using Microsoft.Extensions.Logging.Abstractions;
-using SkyCD.Runtime.PluginMarketplace.Installation;
-
-var installer = runtime.CreateInstaller(NullLogger<PluginInstallService>.Instance);
+var installer = marketplace.Installer;
 
 await installer.StageInstallAsync(new PluginPackageRequest(feedUrl, packageId, version));
 // On the next start, before plugin discovery:
@@ -65,14 +60,12 @@ await installer.ApplyPendingAsync();
 ## Discovery, loading and activation
 
 ```csharp
-using SkyCD.Runtime.PluginMarketplace.Factories;
-
-var scanner = runtime.CreateAssemblyScanner(NullLogger<AssembliesListFactory>.Instance);
+var scanner = marketplace.AssemblyScanner;
 foreach (var assembly in scanner.BuildFromPaths())
 {
-    if (runtime.Discovery.ReadMetadata(assembly) is { } plugin && runtime.IsCompatible(plugin))
+    if (marketplace.Discovery.ReadMetadata(assembly) is { } plugin && marketplace.IsCompatible(plugin))
     {
-        var contributionTypes = runtime.Discovery.FindContributionTypes(assembly);
+        var contributionTypes = marketplace.Discovery.FindContributionTypes(assembly);
         // Activate these types using the host SDK and the host's service resolver.
     }
 }
