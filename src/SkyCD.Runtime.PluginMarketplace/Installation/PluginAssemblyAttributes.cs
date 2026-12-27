@@ -25,7 +25,7 @@ public sealed record PluginAssemblyAttributes(
     /// <see cref="BadImageFormatException"/> for native files and <see cref="IOException"/>
     /// for unreadable files, so callers keep their own skip-or-fail contract.
     /// </summary>
-    public static PluginAssemblyAttributes? TryRead(string fullPath, PluginRuntimeOptions options)
+    public static PluginAssemblyAttributes? TryRead(string fullPath, IMarketplacePluginConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);

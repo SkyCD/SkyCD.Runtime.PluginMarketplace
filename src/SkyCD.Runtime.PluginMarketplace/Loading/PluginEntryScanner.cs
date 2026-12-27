@@ -24,14 +24,14 @@ public static class PluginEntryScanner
     public static IReadOnlyList<string> FindEntryAssemblyPaths(
         string directory,
         PathAssemblyResolver resolver,
-        PluginRuntimeOptions options,
+        IMarketplacePluginConfiguration options,
         CancellationToken cancellationToken = default) =>
         FindEntryAssemblies(directory, resolver, options, cancellationToken).Select(entry => entry.Path).ToArray();
 
     internal static IReadOnlyList<(string Path, Guid ModuleVersionId)> FindEntryAssemblies(
         string directory,
         PathAssemblyResolver resolver,
-        PluginRuntimeOptions options,
+        IMarketplacePluginConfiguration options,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
@@ -74,7 +74,7 @@ public static class PluginEntryScanner
     /// </summary>
     public static IReadOnlyList<string> FindUnreadableAssemblyPaths(
         string directory,
-        PluginRuntimeOptions options,
+        IMarketplacePluginConfiguration options,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
@@ -102,7 +102,7 @@ public static class PluginEntryScanner
     }
 
     private static IEnumerable<(string FullPath, string RelativePath)> FindCandidateAssemblyPaths(
-        string directory, PluginRuntimeOptions options, CancellationToken cancellationToken)
+        string directory, IMarketplacePluginConfiguration options, CancellationToken cancellationToken)
     {
         var root = Path.GetFullPath(directory);
         foreach (var path in EnumerateDllFiles(root, cancellationToken))
@@ -160,7 +160,7 @@ public static class PluginEntryScanner
     }
 
     private static bool DeclaresCapabilities(
-        MetadataLoadContext metadataContext, string assemblyPath, PluginRuntimeOptions options,
+        MetadataLoadContext metadataContext, string assemblyPath, IMarketplacePluginConfiguration options,
         out Guid moduleVersionId)
     {
         moduleVersionId = default;
@@ -189,7 +189,9 @@ public static class PluginEntryScanner
         {
             // A single unresolved constructor or interface must not abort the directory scan.
             // MetadataLoadContext throws when a referenced type is missing; that file is not an entry.
-            return types.Any(options.EntryTypePredicate ?? options.IsDefaultEntryType);
+            return types.Any(type => options.IsEntryType(type) ??
+                (!type.IsAbstract && MatchesMetadataContract(type, options.ContractInterfaces) &&
+                 type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0)));
         }
         catch (Exception)
         {
@@ -197,7 +199,24 @@ public static class PluginEntryScanner
         }
     }
 
-    private static bool IsCandidatePluginAssemblyPath(string root, string relativePath, PluginRuntimeOptions options)
+    /// <summary>Checks host interface identities against those in a metadata-only load context.</summary>
+    public static bool MatchesMetadataContract(Type candidate, IReadOnlyList<Type> contractInterfaces) =>
+        candidate.GetInterfaces().Any(face => contractInterfaces.Any(contract => MatchesInterface(face, contract)));
+
+    private static bool MatchesInterface(Type face, Type contract)
+    {
+        if (!string.Equals(face.FullName, contract.FullName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var candidateAssembly = face.Assembly.GetName();
+        var contractAssembly = contract.Assembly.GetName();
+        return AssemblyName.ReferenceMatchesDefinition(candidateAssembly, contractAssembly) &&
+               (candidateAssembly.GetPublicKeyToken() ?? []).SequenceEqual(contractAssembly.GetPublicKeyToken() ?? []);
+    }
+
+    private static bool IsCandidatePluginAssemblyPath(string root, string relativePath, IMarketplacePluginConfiguration options)
     {
         var fileName = Path.GetFileName(relativePath);
         if (PluginLoadContext.IsSharedHostAssembly(Path.GetFileNameWithoutExtension(fileName),

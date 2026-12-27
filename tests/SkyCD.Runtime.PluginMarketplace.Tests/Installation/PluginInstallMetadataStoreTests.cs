@@ -112,7 +112,7 @@ public sealed class PluginInstallMetadataStoreTests : IDisposable
         HostVersion,
         new TestLogger<PluginInstallService>(),
         feed,
-        runtimeOptions: TestRuntimeOptions.Options,
+        configuration: TestMarketplaceConfiguration.Default,
         metadataStore: metadata);
 
     private static PluginPackageRequest Request(string version) =>

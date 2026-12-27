@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Installation;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Transport;
@@ -12,7 +14,7 @@ namespace SkyCD.Runtime.PluginMarketplace;
 /// <summary>Creates marketplace instances from a preconfigured host.</summary>
 public sealed class PluginMarketplaceFactory
 {
-    private readonly PluginRuntimeOptions profile;
+    private readonly IMarketplacePluginConfiguration profile;
     private readonly PluginInstallLayout layout;
     private readonly PluginCatalogOptions catalog;
     private readonly IReadOnlyList<string> discoveryRoots;
@@ -23,25 +25,11 @@ public sealed class PluginMarketplaceFactory
     public PluginMarketplaceFactory(IMarketplacePluginConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var defaultProfile = new PluginRuntimeOptions
-        {
-            ContractInterfaces = Array.AsReadOnly(configuration.ContractInterfaces.ToArray()),
-            SharedHostAssemblies = Array.AsReadOnly(configuration.SharedHostAssemblies.ToArray()),
-            PluginIdAttributeFullName = configuration.PluginIdAttributeFullName,
-            MinHostVersionAttributeFullName = configuration.MinHostVersionAttributeFullName,
-            MaxHostVersionAttributeFullName = configuration.MaxHostVersionAttributeFullName,
-            RequiredPluginAttributeFullName = configuration.RequiredPluginAttributeFullName,
-            BuiltInPluginAssembly = configuration.BuiltInPluginAssembly,
-            DefaultMinHostVersion = configuration.DefaultMinHostVersion
-        };
-        profile = defaultProfile with
-        {
-            EntryTypePredicate = type => configuration.IsEntryType(type) ?? defaultProfile.IsDefaultEntryType(type)
-        };
         layout = new PluginInstallLayout(configuration.InstallRoot, configuration.StagingRoot);
+        profile = new DiscoveryConfiguration(configuration, layout);
         catalog = new PluginCatalogOptions
         {
-            HostVersion = configuration.HostVersion,
+            HostVersion = profile.HostVersion,
             CatalogEndpoints = Array.AsReadOnly(configuration.CatalogEndpoints.ToArray()),
             RetiredCatalogEndpoints = Array.AsReadOnly(configuration.RetiredCatalogEndpoints.ToArray()),
             FallbackArtworkResolver = configuration.ResolveFallbackArtwork,
@@ -65,4 +53,23 @@ public sealed class PluginMarketplaceFactory
     public PluginMarketplaceInstance Create() =>
         new(catalog.HostVersion, profile, layout, catalog, discoveryRoots, loggerFactory,
             createCatalogCache, createInstallLifecycle);
+
+    private sealed class DiscoveryConfiguration(IMarketplacePluginConfiguration source, PluginInstallLayout layout)
+        : IMarketplacePluginConfiguration
+    {
+        public NuGetVersion HostVersion { get; } = source.HostVersion;
+        public string InstallRoot => layout.PluginRoot;
+        public string StagingRoot => layout.StagingRoot;
+        public IReadOnlyList<Type> ContractInterfaces { get; } = Array.AsReadOnly(source.ContractInterfaces.ToArray());
+        public IReadOnlyCollection<string> SharedHostAssemblies { get; } =
+            Array.AsReadOnly(source.SharedHostAssemblies.ToArray());
+        public string PluginIdAttributeFullName { get; } = source.PluginIdAttributeFullName;
+        public string MinHostVersionAttributeFullName { get; } = source.MinHostVersionAttributeFullName;
+        public string MaxHostVersionAttributeFullName { get; } = source.MaxHostVersionAttributeFullName;
+        public string RequiredPluginAttributeFullName { get; } = source.RequiredPluginAttributeFullName;
+        public Assembly? BuiltInPluginAssembly { get; } = source.BuiltInPluginAssembly;
+        public NuGetVersion DefaultMinHostVersion { get; } = source.DefaultMinHostVersion;
+
+        public bool? IsEntryType(Type type) => source.IsEntryType(type);
+    }
 }

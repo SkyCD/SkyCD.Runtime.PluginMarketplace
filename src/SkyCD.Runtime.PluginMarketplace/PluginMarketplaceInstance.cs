@@ -14,7 +14,7 @@ namespace SkyCD.Runtime.PluginMarketplace;
 /// <summary>A configured marketplace with a reusable catalog, installer and discovery services.</summary>
 public sealed class PluginMarketplaceInstance : IDisposable
 {
-    private readonly PluginRuntimeOptions profile;
+    private readonly IMarketplacePluginConfiguration profile;
     private readonly ILogger<PluginInstallService> installerLogger;
     private readonly Lazy<IPluginInstallLifecycle?> lifecycle;
     private readonly Lazy<PluginInstallService> installer;
@@ -23,17 +23,18 @@ public sealed class PluginMarketplaceInstance : IDisposable
     private PluginCatalog? catalog;
     private bool disposed;
 
-    internal PluginMarketplaceInstance(NuGetVersion hostVersion, PluginRuntimeOptions profile,
+    internal PluginMarketplaceInstance(NuGetVersion hostVersion, IMarketplacePluginConfiguration profile,
         PluginInstallLayout installLayout, PluginCatalogOptions catalogOptions, IReadOnlyList<string> discoveryRoots,
         ILoggerFactory loggerFactory, Func<IPluginCatalogCache> createCatalogCache,
         Func<IPluginInstallLifecycle?> createInstallLifecycle)
     {
         HostVersion = hostVersion;
-        InstallLayout = installLayout;
+        InstallRoot = installLayout.PluginRoot;
+        StagingRoot = installLayout.StagingRoot;
         this.profile = profile;
         installerLogger = loggerFactory.CreateLogger<PluginInstallService>();
         lifecycle = new Lazy<IPluginInstallLifecycle?>(createInstallLifecycle);
-        installer = new Lazy<PluginInstallService>(() => CreateInstaller(InstallLayout));
+        installer = new Lazy<PluginInstallService>(() => CreateInstaller(InstallRoot, StagingRoot));
         Discovery = new DiscoveredPluginFactory(profile);
         AssemblyScanner = new AssembliesListFactory(loggerFactory.CreateLogger<AssembliesListFactory>(),
             profile, HostVersion, discoveryRoots);
@@ -44,7 +45,9 @@ public sealed class PluginMarketplaceInstance : IDisposable
 
     public NuGetVersion HostVersion { get; }
 
-    public PluginInstallLayout InstallLayout { get; }
+    public string InstallRoot { get; }
+
+    public string StagingRoot { get; }
 
     public DiscoveredPluginFactory Discovery { get; }
 
@@ -65,8 +68,9 @@ public sealed class PluginMarketplaceInstance : IDisposable
     }
 
     /// <summary>Creates an installer for a user-selected layout using this marketplace's host profile.</summary>
-    public PluginInstallService CreateInstaller(PluginInstallLayout layout) =>
-        new(layout, HostVersion, installerLogger, runtimeOptions: profile, lifecycle: lifecycle.Value);
+    public PluginInstallService CreateInstaller(string installRoot, string stagingRoot) =>
+        new(new PluginInstallLayout(installRoot, stagingRoot), HostVersion, installerLogger,
+            configuration: profile, lifecycle: lifecycle.Value);
 
     public bool IsCompatible(DiscoveredPlugin plugin) =>
         PluginCompatibilityEvaluator.IsCompatible(plugin.MinHostVersion, plugin.MaxHostVersion, HostVersion);

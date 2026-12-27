@@ -14,7 +14,7 @@ internal static class PluginAssemblyMetadataInspector
 {
     /// <summary>Reads identity from one assembly; returns <c>null</c> for native or non-managed files.</summary>
     public static PluginAssemblyIdentitySnapshot? TryReadIdentity(string fullPath, string packagePath,
-        PluginRuntimeOptions options)
+        IMarketplacePluginConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var attributes = PluginAssemblyAttributes.TryRead(fullPath, options);
@@ -40,7 +40,7 @@ internal static class PluginAssemblyMetadataInspector
 
     /// <summary>Reads every plugin identity contained in the extracted package content.</summary>
     public static IReadOnlyList<PluginAssemblyIdentitySnapshot> ReadAllIdentities(string contentDirectory,
-        PluginRuntimeOptions options)
+        IMarketplacePluginConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var identities = new List<PluginAssemblyIdentitySnapshot>();
@@ -70,7 +70,7 @@ internal static class PluginAssemblyMetadataInspector
     }
 
     public static PluginAssemblyIdentitySnapshot ReadEntryIdentity(string packageId, string contentDirectory,
-        string entryAssemblyPath, PluginRuntimeOptions options)
+        string entryAssemblyPath, IMarketplacePluginConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!PackageEntryPath.TryResolveUnderRoot(contentDirectory, entryAssemblyPath, out var fullPath) ||

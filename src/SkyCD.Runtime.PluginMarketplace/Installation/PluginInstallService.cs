@@ -30,7 +30,7 @@ public sealed class PluginInstallService(
     TimeProvider? timeProvider = null,
     TimeSpan? downloadTimeout = null,
     long maxPackageBytes = PluginInstallService.DefaultMaxPackageBytes,
-    PluginRuntimeOptions? runtimeOptions = null,
+    IMarketplacePluginConfiguration? configuration = null,
     IPluginInstallMetadataStore? metadataStore = null,
     IPluginInstallLifecycle? lifecycle = null)
     : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
@@ -43,9 +43,8 @@ public sealed class PluginInstallService(
 
     private readonly PluginInstallStore store = new(layout, metadataStore);
     private readonly IPluginInstallLifecycle? lifecycle = lifecycle;
-    private readonly PluginRuntimeOptions runtimeOptions = runtimeOptions ?? new PluginRuntimeOptions();
     private readonly PluginPackageStager stager = new(httpHandler, hostVersion,
-        downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, runtimeOptions ?? new PluginRuntimeOptions());
+        downloadTimeout ?? DefaultDownloadTimeout, maxPackageBytes, configuration ?? new MinimalConfiguration(hostVersion, layout));
     private readonly AsyncKeyedLocker<string> requestLock = new(StringComparer.OrdinalIgnoreCase);
     private readonly AsyncKeyedLocker<string> operationLock = new(StringComparer.OrdinalIgnoreCase);
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
@@ -897,7 +896,7 @@ public sealed class PluginInstallService(
         }
 
         var identity = PluginAssemblyMetadataInspector.ReadEntryIdentity(pending.PackageId, contentRoot,
-            entryPath, runtimeOptions);
+            entryPath, stager.Configuration);
         stager.EnsureCompatible(pending.PackageId, pending.Version, identity);
         if (!string.Equals(identity.PluginId, pending.PluginId, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(identity.AssemblyName, pending.EntryAssemblyName, StringComparison.OrdinalIgnoreCase))
@@ -1133,5 +1132,12 @@ public sealed class PluginInstallService(
         PluginInstallReceipt? Receipt)
     {
         public string? ActiveVersion => Receipt?.Version;
+    }
+
+    private sealed record MinimalConfiguration(NuGetVersion HostVersion, PluginInstallLayout Layout)
+        : IMarketplacePluginConfiguration
+    {
+        public string InstallRoot => Layout.PluginRoot;
+        public string StagingRoot => Layout.StagingRoot;
     }
 }

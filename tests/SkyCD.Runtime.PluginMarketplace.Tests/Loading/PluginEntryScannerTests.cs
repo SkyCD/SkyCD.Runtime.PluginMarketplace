@@ -26,7 +26,7 @@ public sealed class PluginEntryScannerTests : IDisposable
             Path.Combine(installDir, "ForeignSlice.dll"));
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            TestRuntimeOptions.Options);
+            TestMarketplaceConfiguration.Default);
 
         Assert.Equal(["ForeignSlice.dll", "Slice.dll"],
             entries.Select(Path.GetFileName).Order(StringComparer.Ordinal));
@@ -40,7 +40,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(installDir, "Slice.dll"));
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            new PluginRuntimeOptions { ContractInterfaces = [typeof(IDisposable)] });
+            TestMarketplaceConfiguration.Default with { ContractInterfaces = [typeof(IDisposable)] });
 
         Assert.Empty(entries);
     }
@@ -58,7 +58,7 @@ public sealed class PluginEntryScannerTests : IDisposable
             .CreateType()!;
 
         var entries = PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            new PluginRuntimeOptions { ContractInterfaces = [lookalike] });
+            TestMarketplaceConfiguration.Default with { ContractInterfaces = [lookalike] });
 
         Assert.Empty(entries);
     }
@@ -70,7 +70,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         var installDir = workspace.CreateDirectory(Path.Combine("plugins", "example"));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(installDir, "SharedSdk.dll"));
 
-        var options = TestRuntimeOptions.Options with { SharedHostAssemblies = ["SharedSdk"] };
+        var options = TestMarketplaceConfiguration.Default with { SharedHostAssemblies = ["SharedSdk"] };
 
         Assert.Empty(PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root), options));
     }
@@ -86,7 +86,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(working, "Slice.dll"));
 
         Assert.Empty(PluginEntryScanner.FindEntryAssemblyPaths(root, CreateResolver(root),
-            TestRuntimeOptions.Options));
+            TestMarketplaceConfiguration.Default));
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class PluginEntryScannerTests : IDisposable
         var root = workspace.CreateDirectory("plugins");
         File.WriteAllText(Path.Combine(root, "broken.dll"), "not a CLR assembly");
 
-        var unreadable = PluginEntryScanner.FindUnreadableAssemblyPaths(root, TestRuntimeOptions.Options);
+        var unreadable = PluginEntryScanner.FindUnreadableAssemblyPaths(root, TestMarketplaceConfiguration.Default);
 
         Assert.Equal(Path.Combine(root, "broken.dll"), Assert.Single(unreadable));
     }

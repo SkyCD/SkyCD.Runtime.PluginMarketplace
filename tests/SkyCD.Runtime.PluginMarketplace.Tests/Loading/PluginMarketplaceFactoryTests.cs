@@ -19,9 +19,9 @@ public sealed class PluginMarketplaceFactoryTests
         var installed = Directory.CreateDirectory(Path.Combine(workspace.Root, "installed")).FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Slice.dll"), Path.Combine(manual, "Slice.dll"));
         var endpoint = new Uri("https://publisher.example/catalog.json");
-        var layout = new PluginInstallLayout(installed, Path.Combine(workspace.Root, "staging"));
+        var staging = Path.Combine(workspace.Root, "staging");
         var host = NuGetVersion.Parse("3.5.0-beta.2");
-        var configuration = new FixtureConfiguration(host, installed, layout.StagingRoot, manual, endpoint);
+        var configuration = new FixtureConfiguration(host, installed, staging, manual, endpoint);
         var factory = new PluginMarketplaceFactory(configuration);
         using var marketplace = factory.Create();
         using var otherMarketplace = factory.Create();
@@ -50,8 +50,10 @@ public sealed class PluginMarketplaceFactoryTests
             Assert.Empty(otherMarketplace.Catalog.RepositorySources);
             Assert.Equal(2, configuration.CatalogCachesCreated);
             Assert.Equal(1, configuration.InstallLifecyclesCreated);
-            Assert.Equal(layout.PluginRoot, installer.Layout.PluginRoot);
-            Assert.Equal(layout.StagingRoot, installer.Layout.StagingRoot);
+            Assert.Equal(installed, marketplace.InstallRoot);
+            Assert.Equal(staging, marketplace.StagingRoot);
+            Assert.Equal(installed, installer.Layout.PluginRoot);
+            Assert.Equal(staging, installer.Layout.StagingRoot);
             Assert.Equal(host, installer.HostVersion);
         }
         finally
@@ -71,11 +73,11 @@ public sealed class PluginMarketplaceFactoryTests
         public string StagingRoot => stagingRoot;
         public IReadOnlyList<string> DiscoveryRoots => [manualRoot];
         public IReadOnlyList<Uri> CatalogEndpoints => [endpoint];
-        public IReadOnlyList<Type> ContractInterfaces => TestRuntimeOptions.Options.ContractInterfaces;
-        public IReadOnlyCollection<string> SharedHostAssemblies => TestRuntimeOptions.Options.SharedHostAssemblies;
-        public string PluginIdAttributeFullName => TestRuntimeOptions.Options.PluginIdAttributeFullName;
-        public string MinHostVersionAttributeFullName => TestRuntimeOptions.Options.MinHostVersionAttributeFullName;
-        public string MaxHostVersionAttributeFullName => TestRuntimeOptions.Options.MaxHostVersionAttributeFullName;
+        public IReadOnlyList<Type> ContractInterfaces => TestMarketplaceConfiguration.Default.ContractInterfaces;
+        public IReadOnlyCollection<string> SharedHostAssemblies => TestMarketplaceConfiguration.Default.SharedHostAssemblies;
+        public string PluginIdAttributeFullName => TestMarketplaceConfiguration.Default.PluginIdAttributeFullName;
+        public string MinHostVersionAttributeFullName => TestMarketplaceConfiguration.Default.MinHostVersionAttributeFullName;
+        public string MaxHostVersionAttributeFullName => TestMarketplaceConfiguration.Default.MaxHostVersionAttributeFullName;
 
         public bool? EntryTypeOverride { get; set; }
         public bool? IsEntryType(Type type) => EntryTypeOverride;

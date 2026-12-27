@@ -15,7 +15,7 @@ using SkyCD.Runtime.PluginMarketplace.Discovery;
 
 namespace SkyCD.Runtime.PluginMarketplace.Factories;
 
-public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger, PluginRuntimeOptions options,
+public sealed class AssembliesListFactory(ILogger<AssembliesListFactory> logger, IMarketplacePluginConfiguration options,
     NuGetVersion? configuredHostVersion = null, IReadOnlyList<string>? discoveryRoots = null)
 {
     /// <summary>Contexts created by the last <see cref="BuildFromPaths"/> call, one per plugin folder.</summary>

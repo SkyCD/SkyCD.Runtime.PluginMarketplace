@@ -9,7 +9,7 @@ using SkyCD.Runtime.PluginMarketplace.Installation;
 namespace SkyCD.Runtime.PluginMarketplace.Factories;
 
 /// <summary>Reads discovery metadata and identifies contribution types without activating them.</summary>
-public sealed class DiscoveredPluginFactory(PluginRuntimeOptions options)
+public sealed class DiscoveredPluginFactory(IMarketplacePluginConfiguration options)
 {
     public DiscoveredPlugin? ReadMetadata(Assembly assembly)
     {
