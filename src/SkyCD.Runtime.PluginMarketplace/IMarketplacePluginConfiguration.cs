@@ -36,13 +36,15 @@ public interface IMarketplacePluginConfiguration
 
     NuGetVersion DefaultMinHostVersion => new(0, 0, 0);
 
-    Func<Type, bool>? EntryTypePredicate => null;
+    /// <summary>Overrides entry detection for a metadata-only type. Return null to use the default contract check.</summary>
+    bool? IsEntryType(Type type) => null;
 
     IReadOnlyList<Uri> CatalogEndpoints => [];
 
     IReadOnlyList<Uri> RetiredCatalogEndpoints => [];
 
-    Func<MarketplacePackage, Uri?>? FallbackArtworkResolver => null;
+    /// <summary>Returns fallback artwork for a package that did not declare an icon.</summary>
+    Uri? ResolveFallbackArtwork(MarketplacePackage package) => null;
 
     string RuntimeIdentifier => PluginCatalogOptions.Defaults.RuntimeIdentifier;
 

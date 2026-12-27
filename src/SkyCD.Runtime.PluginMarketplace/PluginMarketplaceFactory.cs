@@ -23,7 +23,7 @@ public sealed class PluginMarketplaceFactory
     public PluginMarketplaceFactory(IMarketplacePluginConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        profile = new PluginRuntimeOptions
+        var defaultProfile = new PluginRuntimeOptions
         {
             ContractInterfaces = Array.AsReadOnly(configuration.ContractInterfaces.ToArray()),
             SharedHostAssemblies = Array.AsReadOnly(configuration.SharedHostAssemblies.ToArray()),
@@ -32,8 +32,11 @@ public sealed class PluginMarketplaceFactory
             MaxHostVersionAttributeFullName = configuration.MaxHostVersionAttributeFullName,
             RequiredPluginAttributeFullName = configuration.RequiredPluginAttributeFullName,
             BuiltInPluginAssembly = configuration.BuiltInPluginAssembly,
-            DefaultMinHostVersion = configuration.DefaultMinHostVersion,
-            EntryTypePredicate = configuration.EntryTypePredicate
+            DefaultMinHostVersion = configuration.DefaultMinHostVersion
+        };
+        profile = defaultProfile with
+        {
+            EntryTypePredicate = type => configuration.IsEntryType(type) ?? defaultProfile.IsDefaultEntryType(type)
         };
         layout = new PluginInstallLayout(configuration.InstallRoot, configuration.StagingRoot);
         catalog = new PluginCatalogOptions
@@ -41,7 +44,7 @@ public sealed class PluginMarketplaceFactory
             HostVersion = configuration.HostVersion,
             CatalogEndpoints = Array.AsReadOnly(configuration.CatalogEndpoints.ToArray()),
             RetiredCatalogEndpoints = Array.AsReadOnly(configuration.RetiredCatalogEndpoints.ToArray()),
-            FallbackArtworkResolver = configuration.FallbackArtworkResolver,
+            FallbackArtworkResolver = configuration.ResolveFallbackArtwork,
             RuntimeIdentifier = configuration.RuntimeIdentifier,
             IncludePrerelease = configuration.IncludePrerelease,
             MaxCatalogBytes = configuration.MaxCatalogBytes,

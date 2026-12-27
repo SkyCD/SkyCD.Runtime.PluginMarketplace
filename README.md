@@ -10,7 +10,7 @@
 
 ## Host configuration
 
-Implement one configuration for the host version, directories, SDK contracts and catalog feeds. The cache and install lifecycle hooks are optional. The defaults use an in-memory cache and no lifecycle adapter.
+Implement one configuration for the host version, directories, SDK contracts and catalog feeds. The cache and install lifecycle hooks are optional. The defaults use an in-memory cache and no lifecycle adapter. Use the optional `IsEntryType(Type)` and `ResolveFallbackArtwork(MarketplacePackage)` methods to customize discovery and artwork.
 
 ```csharp
 using NuGet.Versioning;

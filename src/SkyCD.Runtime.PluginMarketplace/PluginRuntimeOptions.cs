@@ -51,6 +51,10 @@ public sealed record PluginRuntimeOptions
     public bool MatchesMetadataContract(Type candidate) =>
         candidate.GetInterfaces().Any(face => ContractInterfaces.Any(contract => MatchesInterface(face, contract)));
 
+    internal bool IsDefaultEntryType(Type type) =>
+        !type.IsAbstract && MatchesMetadataContract(type) &&
+        type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0);
+
     private static bool MatchesInterface(Type face, Type contract)
     {
         if (!string.Equals(face.FullName, contract.FullName, StringComparison.Ordinal))

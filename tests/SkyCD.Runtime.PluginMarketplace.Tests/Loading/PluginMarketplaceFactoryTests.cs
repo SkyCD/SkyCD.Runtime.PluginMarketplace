@@ -3,6 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 using NuGet.Versioning;
 using SkyCD.Runtime.PluginMarketplace.Installation;
+using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Transport;
 using Xunit;
 
@@ -35,8 +36,12 @@ public sealed class PluginMarketplaceFactoryTests
             Assert.Equal(Path.Combine(manual, "Slice.dll"), plugin.AssemblyLocation);
             Assert.True(marketplace.IsCompatible(plugin));
             Assert.NotEmpty(marketplace.Discovery.FindContributionTypes(assembly));
+            configuration.EntryTypeOverride = false;
+            Assert.Empty(otherMarketplace.AssemblyScanner.BuildFromPaths());
             Assert.Equal(host, marketplace.Catalog.Options.HostVersion);
             Assert.Equal(endpoint, Assert.Single(marketplace.Catalog.Options.CatalogEndpoints));
+            var package = new MarketplacePackage { PackageId = plugin.Id, SourceUri = endpoint };
+            Assert.Equal(new Uri(endpoint, "icon.png"), marketplace.Catalog.Options.FallbackArtworkResolver!(package));
             var installer = marketplace.Installer;
             Assert.Same(installer, marketplace.Installer);
             Assert.Same(marketplace.Catalog, marketplace.Catalog);
@@ -71,6 +76,10 @@ public sealed class PluginMarketplaceFactoryTests
         public string PluginIdAttributeFullName => TestRuntimeOptions.Options.PluginIdAttributeFullName;
         public string MinHostVersionAttributeFullName => TestRuntimeOptions.Options.MinHostVersionAttributeFullName;
         public string MaxHostVersionAttributeFullName => TestRuntimeOptions.Options.MaxHostVersionAttributeFullName;
+
+        public bool? EntryTypeOverride { get; set; }
+        public bool? IsEntryType(Type type) => EntryTypeOverride;
+        public Uri ResolveFallbackArtwork(MarketplacePackage package) => new(package.SourceUri, "icon.png");
 
         public int CatalogCachesCreated { get; private set; }
         public int InstallLifecyclesCreated { get; private set; }

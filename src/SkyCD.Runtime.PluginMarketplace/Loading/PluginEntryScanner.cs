@@ -189,11 +189,7 @@ public static class PluginEntryScanner
         {
             // A single unresolved constructor or interface must not abort the directory scan.
             // MetadataLoadContext throws when a referenced type is missing; that file is not an entry.
-            return types.Any(type => options.EntryTypePredicate is { } predicate
-                ? predicate(type)
-                : !type.IsAbstract &&
-                  options.MatchesMetadataContract(type) &&
-                  type.GetConstructors().Any(static constructor => constructor.GetParameters().Length == 0));
+            return types.Any(options.EntryTypePredicate ?? options.IsDefaultEntryType);
         }
         catch (Exception)
         {
