@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 
 namespace SkyCD.Runtime.PluginMarketplace.Discovery;
@@ -9,7 +10,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Discovery;
 /// </summary>
 public static class PluginCompatibilityEvaluator
 {
-    public static bool IsCompatible(Version minHostVersion, Version? maxHostVersion, Version hostVersion)
+    public static bool IsCompatible(NuGetVersion minHostVersion, NuGetVersion? maxHostVersion, NuGetVersion hostVersion)
     {
         return hostVersion >= minHostVersion &&
                (maxHostVersion is null || hostVersion <= maxHostVersion);
@@ -20,8 +21,8 @@ public static class PluginCompatibilityEvaluator
     /// absent, and the check never throws: a malformed version must read as incompatible with
     /// nothing rather than crash the scan.
     /// </summary>
-    public static bool IsCompatibleWithBounds(Version? hostVersion, string? minHostVersion, string? maxHostVersion,
-        Version defaultMinHostVersion)
+    public static bool IsCompatibleWithBounds(NuGetVersion? hostVersion, string? minHostVersion, string? maxHostVersion,
+        NuGetVersion defaultMinHostVersion)
     {
         ArgumentNullException.ThrowIfNull(defaultMinHostVersion);
         if (hostVersion is null)
@@ -42,13 +43,13 @@ public static class PluginCompatibilityEvaluator
     }
 
     /// <summary>Parses one raw version bound; returns null when the value is absent or malformed.</summary>
-    public static Version? TryParseBound(string? value)
+    public static NuGetVersion? TryParseBound(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return null;
         }
 
-        return Version.TryParse(value.Trim(), out var parsed) ? parsed : null;
+        return NuGetVersion.TryParse(value.Trim(), out var parsed) ? parsed : null;
     }
 }

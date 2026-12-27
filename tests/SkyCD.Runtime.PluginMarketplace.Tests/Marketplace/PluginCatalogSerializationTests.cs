@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -23,8 +24,9 @@ public sealed class PluginCatalogSerializationTests
             Version = PluginPackageVersion.Parse("2.0.0"),
             SourceUri = new Uri("https://publisher.example/plugins.json"),
             FeedUri = new Uri("https://publisher.example/v3/index.json"),
-            MinHostVersion = new Version(3, 0),
-            Compatibility = PluginCompatibilityReport.HostTooOld(new Version(4, 0), new Version(3, 5))
+            MinHostVersion = NuGetVersion.Parse("3.0.0-beta.1"),
+            MaxHostVersion = NuGetVersion.Parse("4.0.0"),
+            Compatibility = PluginCompatibilityReport.HostTooOld(new NuGetVersion(4, 0, 0), new NuGetVersion(3, 5, 0))
         };
         var package = new MarketplacePackage
         {
@@ -53,6 +55,8 @@ public sealed class PluginCatalogSerializationTests
         var restored = Assert.Single(Assert.Single(roundTrip.Packages).Releases);
         Assert.Equal(release.Compatibility, restored.Compatibility);
         Assert.Equal(release.Version, restored.Version);
+        Assert.Equal(release.MinHostVersion, restored.MinHostVersion);
+        Assert.Equal(release.MaxHostVersion, restored.MaxHostVersion);
     }
 
     private sealed class PackageVersionConverter : JsonConverter<PluginPackageVersion>

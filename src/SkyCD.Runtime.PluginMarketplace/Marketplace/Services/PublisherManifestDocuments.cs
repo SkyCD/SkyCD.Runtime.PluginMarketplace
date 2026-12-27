@@ -1,6 +1,6 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
@@ -26,8 +26,8 @@ internal sealed record ParsedManifestPackage(
 
 internal sealed record ParsedManifestRelease(
     PluginPackageVersion Version,
-    Version MinHostVersion,
-    Version? MaxHostVersion,
+    NuGetVersion MinHostVersion,
+    NuGetVersion? MaxHostVersion,
     IReadOnlyList<string> Platforms);
 
 internal enum ManifestReadStatus
@@ -173,40 +173,6 @@ internal static class PublisherManifestDocuments
         }
     }
 
-    /// <summary>Parses a three-part host version such as <c>3.0.0</c>; prerelease labels are ignored.</summary>
-    internal static bool TryParseVersion(string? text, out Version? version)
-    {
-        version = null;
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        var parts = text.Trim().Split('-', 2);
-        var numeric = parts[0].Split('.');
-        if (numeric.Length is < 1 or > 4)
-        {
-            return false;
-        }
-
-        var values = new int[3];
-        for (var index = 0; index < numeric.Length; index++)
-        {
-            if (!int.TryParse(numeric[index], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
-            {
-                return false;
-            }
-
-            if (index < 3)
-            {
-                values[index] = value;
-            }
-        }
-
-        version = new Version(values[0], values[1], values[2]);
-        return true;
-    }
-
     /// <summary>Accepts only absolute HTTPS URLs without credentials.</summary>
     internal static bool TryParseHttpsUri(string? text, out Uri? uri)
     {
@@ -246,7 +212,7 @@ internal static class PublisherManifestDocuments
         }
 
         if (!TryReadString(element, "minHostVersion", required: true, out var minText, out _) ||
-            !TryParseVersion(minText, out var minHostVersion))
+            !NuGetVersion.TryParse(minText, out var minHostVersion))
         {
             reason = $"package '{packageId}': minHostVersion is missing or invalid";
             return null;
@@ -258,10 +224,10 @@ internal static class PublisherManifestDocuments
             return null;
         }
 
-        Version? maxHostVersion = null;
+        NuGetVersion? maxHostVersion = null;
         if (maxText is not null)
         {
-            if (!TryParseVersion(maxText, out maxHostVersion))
+            if (!NuGetVersion.TryParse(maxText, out maxHostVersion))
             {
                 reason = $"package '{packageId}': maxHostVersion '{maxText}' is invalid";
                 return null;

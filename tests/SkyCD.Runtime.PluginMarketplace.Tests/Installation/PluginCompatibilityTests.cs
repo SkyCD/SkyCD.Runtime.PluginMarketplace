@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.IO;
 using SkyCD.Runtime.PluginMarketplace.Discovery;
@@ -10,39 +11,51 @@ namespace SkyCD.Runtime.PluginMarketplace.Tests.Installation;
 /// <summary>Covers the host-version check and the attribute reader against a host-supplied SDK profile.</summary>
 public sealed class PluginCompatibilityTests
 {
-    private static readonly Version DefaultMin = new(3, 0, 0);
+    private static readonly NuGetVersion DefaultMin = new(3, 0, 0);
+
+    [Theory]
+    [InlineData("3.1.0-beta.2", "3.1.0", null, false)]
+    [InlineData("3.1.0", "3.1.0-beta.1", null, true)]
+    [InlineData("3.1.0-beta.10", "3.1.0-beta.2", null, true)]
+    [InlineData("3.1.0", "3.1.0-beta.1", "3.1.0-beta.2", false)]
+    [InlineData("3.1.0+build.7", "3.1.0", "3.1.0", true)]
+    public void Bounds_UsePrereleasePrecedence(string host, string min, string? max, bool expected)
+    {
+        Assert.Equal(expected, PluginCompatibilityEvaluator.IsCompatibleWithBounds(
+            NuGetVersion.Parse(host), min, max, DefaultMin));
+    }
 
     [Fact]
     public void Evaluator_AcceptsHostInsideStringBounds()
     {
-        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(3, 5, 0), "3.0.0", "4.0.0",
+        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(3, 5, 0), "3.0.0", "4.0.0",
             DefaultMin));
-        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(2, 9, 9), "3.0.0", "4.0.0",
+        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(2, 9, 9), "3.0.0", "4.0.0",
             DefaultMin));
-        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(4, 0, 1), "3.0.0", "4.0.0",
+        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(4, 0, 1), "3.0.0", "4.0.0",
             DefaultMin));
     }
 
     [Fact]
     public void Evaluator_TreatsUnparsableBoundsAsAbsent()
     {
-        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(3, 5, 0), "not-a-version", null,
+        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(3, 5, 0), "not-a-version", null,
             DefaultMin));
-        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(9, 9, 9), null, "not-a-version",
+        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(9, 9, 9), null, "not-a-version",
             DefaultMin));
-        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(3, 0, 0), null, null, DefaultMin));
+        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(3, 0, 0), null, null, DefaultMin));
     }
 
     [Fact]
     public void Evaluator_FallsBackToConfiguredDefaultMinWhenMinIsAbsent()
     {
-        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(2, 9, 9), null, null,
+        Assert.False(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(2, 9, 9), null, null,
             DefaultMin));
-        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new Version(2, 9, 9), null, null,
-            new Version(2, 0, 0)));
+        Assert.True(PluginCompatibilityEvaluator.IsCompatibleWithBounds(new NuGetVersion(2, 9, 9), null, null,
+            new NuGetVersion(2, 0, 0)));
         Assert.Null(PluginCompatibilityEvaluator.TryParseBound("  "));
         Assert.Null(PluginCompatibilityEvaluator.TryParseBound("bogus"));
-        Assert.Equal(new Version(3, 0, 0), PluginCompatibilityEvaluator.TryParseBound(" 3.0.0 "));
+        Assert.Equal(new NuGetVersion(3, 0, 0), PluginCompatibilityEvaluator.TryParseBound(" 3.0.0 "));
     }
 
     [Fact]
@@ -58,10 +71,10 @@ public sealed class PluginCompatibilityTests
             MaxHostVersion = "4.0.0"
         };
 
-        Assert.True(snapshot.IsCompatibleWith(new Version(3, 5, 0), DefaultMin));
-        Assert.False(snapshot.IsCompatibleWith(new Version(4, 0, 1), DefaultMin));
-        Assert.Equal(new Version(3, 0, 0), snapshot.GetEffectiveMinHostVersion(DefaultMin));
-        Assert.Equal(new Version(4, 0, 0), snapshot.EffectiveMaxHostVersion);
+        Assert.True(snapshot.IsCompatibleWith(new NuGetVersion(3, 5, 0), DefaultMin));
+        Assert.False(snapshot.IsCompatibleWith(new NuGetVersion(4, 0, 1), DefaultMin));
+        Assert.Equal(new NuGetVersion(3, 0, 0), snapshot.GetEffectiveMinHostVersion(DefaultMin));
+        Assert.Equal(new NuGetVersion(4, 0, 0), snapshot.EffectiveMaxHostVersion);
     }
 
     [Fact]
@@ -77,8 +90,8 @@ public sealed class PluginCompatibilityTests
             MaxHostVersion = "bogus"
         };
 
-        Assert.True(snapshot.IsCompatibleWith(new Version(3, 5, 0), DefaultMin));
-        Assert.Equal(new Version(3, 0, 0), snapshot.GetEffectiveMinHostVersion(DefaultMin));
+        Assert.True(snapshot.IsCompatibleWith(new NuGetVersion(3, 5, 0), DefaultMin));
+        Assert.Equal(new NuGetVersion(3, 0, 0), snapshot.GetEffectiveMinHostVersion(DefaultMin));
         Assert.Null(snapshot.EffectiveMaxHostVersion);
     }
 

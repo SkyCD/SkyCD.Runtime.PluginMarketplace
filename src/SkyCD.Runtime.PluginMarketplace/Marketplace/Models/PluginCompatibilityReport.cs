@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Text.Json.Serialization;
 
@@ -32,14 +33,14 @@ public sealed record PluginCompatibilityReport
             PluginReleaseIncompatibility.None, "Compatible with this host version.");
     }
 
-    public static PluginCompatibilityReport HostTooOld(Version minHostVersion, Version hostVersion)
+    public static PluginCompatibilityReport HostTooOld(NuGetVersion minHostVersion, NuGetVersion hostVersion)
     {
         return new PluginCompatibilityReport(PluginCompatibilityStatus.Incompatible,
             PluginReleaseIncompatibility.HostTooOld,
             $"The release requires host version {minHostVersion} or later; this is host version {hostVersion}.");
     }
 
-    public static PluginCompatibilityReport HostTooNew(Version maxHostVersion, Version hostVersion)
+    public static PluginCompatibilityReport HostTooNew(NuGetVersion maxHostVersion, NuGetVersion hostVersion)
     {
         return new PluginCompatibilityReport(PluginCompatibilityStatus.Incompatible,
             PluginReleaseIncompatibility.HostTooNew,

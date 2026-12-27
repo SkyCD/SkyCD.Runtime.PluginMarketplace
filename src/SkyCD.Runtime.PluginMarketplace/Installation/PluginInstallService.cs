@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +24,7 @@ namespace SkyCD.Runtime.PluginMarketplace.Installation;
 /// </remarks>
 public sealed class PluginInstallService(
     PluginInstallLayout layout,
-    Version hostVersion,
+    NuGetVersion hostVersion,
     ILogger<PluginInstallService> logger,
     HttpMessageHandler? httpHandler = null,
     TimeProvider? timeProvider = null,
@@ -52,7 +53,7 @@ public sealed class PluginInstallService(
     private readonly object stagingGate = new();
     private readonly HashSet<string> activeOperationDirectories = new(StringComparer.OrdinalIgnoreCase);
 
-    public Version HostVersion => hostVersion;
+    public NuGetVersion HostVersion => hostVersion;
 
     /// <summary>Staging and install layout used by this service.</summary>
     public PluginInstallLayout Layout => layout;

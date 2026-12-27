@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 
@@ -10,6 +11,6 @@ namespace SkyCD.Runtime.PluginMarketplace.Marketplace.Models;
 /// <param name="Platforms">Runtime identifiers; empty means any platform.</param>
 public sealed record PluginReleaseDefinition(
     PluginPackageVersion Version,
-    Version MinHostVersion,
-    Version? MaxHostVersion,
+    NuGetVersion MinHostVersion,
+    NuGetVersion? MaxHostVersion,
     IReadOnlyList<string> Platforms);

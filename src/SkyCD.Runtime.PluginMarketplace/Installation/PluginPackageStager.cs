@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,7 +22,7 @@ internal sealed record PluginPackagePlan(
 /// Downloads, extracts and validates one package into a caller-owned staging directory. Returns a plan; it never
 /// writes into the plugin root and never loads plugin code.
 /// </summary>
-internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, Version hostVersion,
+internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, NuGetVersion hostVersion,
     TimeSpan downloadTimeout, long maxPackageBytes, PluginRuntimeOptions runtimeOptions)
 {
     private readonly PluginRuntimeOptions runtimeOptions =
@@ -29,7 +30,7 @@ internal sealed class PluginPackageStager(HttpMessageHandler? httpHandler, Versi
 
     public const int MaxClaimedPluginIds = 16;
 
-    public Version HostVersion { get; } = hostVersion;
+    public NuGetVersion HostVersion { get; } = hostVersion;
 
     /// <summary>Creates the run-time download client whose transport lifetime is owned by the caller.</summary>
     public PluginPackageDownloadClient CreateDownloadClient() =>

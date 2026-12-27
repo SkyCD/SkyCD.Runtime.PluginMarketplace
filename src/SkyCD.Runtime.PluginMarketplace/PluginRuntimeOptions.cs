@@ -1,3 +1,4 @@
+using NuGet.Versioning;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -32,7 +33,7 @@ public sealed record PluginRuntimeOptions
     public IReadOnlyCollection<string> SharedHostAssemblies { get; init; } = [];
 
     /// <summary>Host version assumed when a plugin declares no minimum host version.</summary>
-    public Version DefaultMinHostVersion { get; init; } = new(0, 0, 0);
+    public NuGetVersion DefaultMinHostVersion { get; init; } = new(0, 0, 0);
 
     /// <summary>
     /// Optional override for deciding whether a metadata-only type makes its assembly a plugin entry. When
