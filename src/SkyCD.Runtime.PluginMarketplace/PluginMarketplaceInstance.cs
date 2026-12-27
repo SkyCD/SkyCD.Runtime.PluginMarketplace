@@ -72,6 +72,13 @@ public sealed class PluginMarketplaceInstance : IDisposable
         new(new PluginInstallLayout(installRoot, stagingRoot), HostVersion, installerLogger,
             configuration: profile, lifecycle: lifecycle.Value);
 
+    /// <summary>Routes install operations through the host's current ordered installation directories.</summary>
+    public ConfiguredPluginInstaller CreateConfiguredInstaller(IPluginInstallRootSource roots)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        return new ConfiguredPluginInstaller(roots, this, installerLogger);
+    }
+
     public bool IsCompatible(DiscoveredPlugin plugin) =>
         PluginCompatibilityEvaluator.IsCompatible(plugin.MinHostVersion, plugin.MaxHostVersion, HostVersion);
 

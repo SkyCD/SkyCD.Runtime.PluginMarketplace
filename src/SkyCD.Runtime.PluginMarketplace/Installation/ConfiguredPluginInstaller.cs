@@ -1,0 +1,179 @@
+using Microsoft.Extensions.Logging;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SkyCD.Runtime.PluginMarketplace.Installation;
+
+/// <summary>Routes package operations to installers for the current host folders and the marketplace root.</summary>
+public sealed class ConfiguredPluginInstaller(
+    IPluginInstallRootSource roots,
+    PluginMarketplaceInstance marketplace,
+    ILogger<PluginInstallService> logger)
+    : IPluginPackageInstaller, IPluginInstallStateSource, IPluginPackageUninstaller
+{
+    private readonly ConcurrentDictionary<string, PluginInstallService> installers =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly PluginInstallService defaultInstaller = marketplace.Installer;
+
+    public Task<PluginInstallResult> StageInstallAsync(PluginPackageRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folders = GetConfiguredFolders();
+        var path = GetConfiguredPath(folders);
+        PluginInstallService installer;
+        try
+        {
+            installer = GetSearchInstallers(folders).FirstOrDefault(candidate =>
+                candidate.GetInstallStates().Values.Any(state =>
+                    string.Equals(state.PackageId, request.NormalizedPackageId, StringComparison.OrdinalIgnoreCase)))
+                ?? ForPath(path);
+            path = installer.Layout.PluginRoot;
+            foreach (var folder in folders)
+            {
+                new PluginInstallLayout(folder, installer.Layout.StagingRoot).EnsureStagingOutsidePluginRoot();
+            }
+
+            Directory.CreateDirectory(installer.Layout.PluginRoot);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+                                             or ArgumentException or NotSupportedException)
+        {
+            logger.LogWarning(exception, "Could not create the configured plugin folder {PluginFolder}", path);
+            var message = $"Could not create the configured plugin folder '{path}'. {exception.Message}";
+            var state = PluginInstallState.NotInstalled(request.NormalizedPackageId) with
+            {
+                FailureReason = PluginInstallFailureReason.DestinationUnavailable,
+                Error = message
+            };
+            return Task.FromResult(PluginInstallResult.Failure(state.FailureReason, message, state));
+        }
+
+        return installer.InstallFreshAsync(request, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PluginInstallResult>> ApplyPendingAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var results = new List<PluginInstallResult>();
+        foreach (var installer in GetSearchInstallers(GetConfiguredFolders()))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            results.AddRange(await installer.ApplyPendingAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        return results;
+    }
+
+    public IReadOnlyDictionary<string, PluginInstallState> GetInstallStates()
+    {
+        var states = new Dictionary<string, PluginInstallState>(StringComparer.OrdinalIgnoreCase);
+        foreach (var installer in GetSearchInstallers(GetConfiguredFolders()))
+        {
+            foreach (var (id, state) in installer.GetInstallStates())
+            {
+                states.TryAdd(id, state);
+            }
+        }
+
+        return states;
+    }
+
+    public PluginInstallState GetInstallState(string pluginId) => ResolveOwner(pluginId).GetInstallState(pluginId);
+
+    public Task<PluginInstallResult> CancelPendingAsync(string pluginId, CancellationToken cancellationToken = default) =>
+        ResolveOwner(pluginId).CancelPendingAsync(pluginId, cancellationToken);
+
+    public Task<PluginInstallResult> UninstallAsync(string pluginId, CancellationToken cancellationToken = default) =>
+        ResolveOwner(pluginId).UninstallAsync(pluginId, cancellationToken);
+
+    /// <summary>The configured install roots followed by the marketplace's fallback root.</summary>
+    public IReadOnlyList<string> GetPluginRoots()
+    {
+        var configured = GetConfiguredFolders();
+        var paths = configured.Count == 0 ? [GetConfiguredPath(configured)] : configured;
+        return paths.Append(defaultInstaller.Layout.PluginRoot)
+            .Select(PluginInstallLayout.NormalizeRoot)
+            .Distinct(installers.Comparer)
+            .ToArray();
+    }
+
+    /// <summary>Deletes a folder that has no catalog receipt through the installer that owns the plugin root.</summary>
+    public async Task<PluginInstallResult> UninstallExternalFolderAsync(string pluginId, string folder,
+        CancellationToken cancellationToken = default)
+    {
+        var owner = GetSearchInstallers(GetConfiguredFolders()).FirstOrDefault(installer =>
+            installer.Layout.IsDirectChildOfPluginRoot(folder));
+        if (owner is null)
+        {
+            return PluginInstallResult.Failure(PluginInstallFailureReason.UnsafeInstallPath,
+                "The plugin folder is outside the configured plugin folders.",
+                PluginInstallState.NotInstalled(pluginId));
+        }
+
+        return await owner.UninstallExternalFolderAsync(pluginId, folder, cancellationToken).ConfigureAwait(false);
+    }
+
+    private PluginInstallService ResolveOwner(string pluginId) =>
+        GetSearchInstallers(GetConfiguredFolders()).FirstOrDefault(installer =>
+            installer.GetInstallState(pluginId).Status != PluginInstallOperationStatus.NotInstalled) ?? defaultInstaller;
+
+    private string GetConfiguredPath(IReadOnlyList<string> folders) =>
+        folders.Count == 0 ? roots.DefaultInstallRoot : folders[0];
+
+    private IReadOnlyList<string> GetConfiguredFolders() => roots.GetConfiguredRoots();
+
+    private IEnumerable<PluginInstallService> GetSearchInstallers(IReadOnlyList<string> folders)
+    {
+        var seen = new HashSet<PluginInstallService>();
+        var paths = folders.Count == 0 ? [GetConfiguredPath(folders)] : folders;
+        foreach (var path in paths)
+        {
+            if (TryForPath(path) is { } installer && seen.Add(installer))
+            {
+                yield return installer;
+            }
+        }
+
+        if (seen.Add(defaultInstaller))
+        {
+            yield return defaultInstaller;
+        }
+    }
+
+    private PluginInstallService? TryForPath(string path)
+    {
+        try
+        {
+            return ForPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private PluginInstallService ForPath(string path)
+    {
+        var root = PluginInstallLayout.NormalizeRoot(path);
+        if (Path.GetDirectoryName(root) is null)
+        {
+            throw new ArgumentException("Choose a folder below the drive root so staged packages stay outside discovery.");
+        }
+
+        if (installers.Comparer.Equals(root, defaultInstaller.Layout.PluginRoot))
+        {
+            return defaultInstaller;
+        }
+
+        return installers.GetOrAdd(root, destination => marketplace.CreateInstaller(destination,
+            roots.GetStagingRoot(destination, marketplace.HostVersion)));
+    }
+}

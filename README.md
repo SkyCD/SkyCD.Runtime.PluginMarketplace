@@ -53,6 +53,8 @@ await installer.StageInstallAsync(new PluginPackageRequest(feedUrl, packageId, v
 await installer.ApplyPendingAsync();
 ```
 
+For hosts with user-selectable install folders, implement `IPluginInstallRootSource` and call `marketplace.CreateConfiguredInstaller(rootSource)` once. The installer reads the current folder order for each operation. Updates, uninstalls, and pending operations stay with the root that owns the package.
+
 ## Discovery, loading and activation
 
 ```csharp
