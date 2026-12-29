@@ -2,6 +2,14 @@
 
 `SkyCD.Runtime.PluginMarketplace` provides the marketplace catalog, plugin installation and plugin runtime pieces of a plugin-enabled .NET application. The hosting application keeps its own plugin contracts and SDK types; the library works from the profile and adapters the host supplies.
 
+## Installation
+
+```sh
+dotnet add package SkyCD.Runtime.PluginMarketplace --version 0.1.0
+```
+
+[View the package on NuGet.org](https://www.nuget.org/packages/SkyCD.Runtime.PluginMarketplace).
+
 ## What it covers
 
 - Publisher manifest and NuGet v3 feed resolution, including last-known-good caching and compatibility reports.
