@@ -8,7 +8,7 @@
         <ImplicitUsings>disable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <PackageId>SkyCD.Runtime.PluginMarketplace</PackageId>
-        <Version>0.1.0-alpha.4</Version>
+        <Version>0.1.0</Version>
         <Authors>SkyCD contributors</Authors>
         <Description>Plugin marketplace, installation and runtime library for any .NET application.</Description>
         <PackageLicenseExpression>BSD-2-Clause</PackageLicenseExpression>
@@ -16,6 +16,7 @@
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Runtime.PluginMarketplace.git</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageTags>plugins;marketplace;plugin-runtime;installation;extensibility;cross-platform</PackageTags>
         <PackageIcon>package-icon.png</PackageIcon>
     </PropertyGroup>
     <ItemGroup>
